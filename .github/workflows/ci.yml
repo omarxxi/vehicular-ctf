@@ -87,6 +87,16 @@ jobs:
             exit 1
           fi
 
+      - name: Run headless unit & integration tests
+        run: |
+          GODOT_BIN="$HOME/.cache/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64"
+          set -o pipefail
+          "$GODOT_BIN" --headless --path . -s res://tests/run_tests.gd 2>&1 | tee /tmp/godot_tests.log
+          if grep -E "SCRIPT ERROR|Parse Error" /tmp/godot_tests.log; then
+            echo "ERROR: GDScript error detected during headless test run."
+            exit 1
+          fi
+
   export-windows:
     name: Export Windows Desktop (x86_64)
     needs: validate

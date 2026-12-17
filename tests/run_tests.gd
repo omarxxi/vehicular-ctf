@@ -1,0 +1,51 @@
+extends SceneTree
+## Headless test runner for Vehicular CTF (Godot 4.8-stable).
+## Usage: godot --headless --path . -s res://tests/run_tests.gd
+
+const TEST_SUITES: Array[String] = [
+	"res://tests/unit/test_json_schemas.gd",
+	"res://tests/unit/test_audio_manager.gd",
+	"res://tests/integration/test_ctf_and_mines.gd",
+]
+
+
+func _initialize() -> void:
+	var total_passed: int = 0
+	var total_failed: int = 0
+	var total_skipped: int = 0
+
+	print("========================================")
+	print("Vehicular CTF Headless Test Runner")
+	print("========================================")
+
+	for suite_path: String in TEST_SUITES:
+		if not ResourceLoader.exists(suite_path):
+			print("FAIL: Test suite not found: %s" % suite_path)
+			total_failed += 1
+			continue
+
+		var suite_script: Script = load(suite_path)
+		if suite_script == null:
+			print("FAIL: Could not load test suite: %s" % suite_path)
+			total_failed += 1
+			continue
+
+		var suite: RefCounted = suite_script.new()
+		if suite == null or not suite.has_method("run"):
+			print("FAIL: Test suite missing run() method: %s" % suite_path)
+			total_failed += 1
+			continue
+
+		var result: Dictionary = suite.call("run")
+		total_passed += int(result.get("passed", 0))
+		total_failed += int(result.get("failed", 0))
+		total_skipped += int(result.get("skipped", 0))
+
+	print("========================================")
+	print("SUMMARY: %d PASSED | %d FAILED | %d SKIPPED" % [total_passed, total_failed, total_skipped])
+	print("========================================")
+
+	if total_failed > 0:
+		quit(1)
+	else:
+		quit(0)
