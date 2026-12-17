@@ -13,11 +13,18 @@ config_version=5
 config/name="Vehicular CTF"
 config/description="Clean-room 3D vehicular Capture-the-Flag action game built in Godot 4.8 (GDScript)."
 config/version="0.0.1"
+run/main_scene="res://src/main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [audio]
 
 buses/default_bus_layout="res://default_bus_layout.tres"
+
+[autoload]
+
+GameEvents="*res://src/autoload/game_events.gd"
+DataRegistry="*res://src/autoload/data_registry.gd"
+AudioManager="*res://src/autoload/audio_manager.gd"
 
 [display]
 
@@ -25,6 +32,18 @@ window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+
+[layer_names]
+
+3d_physics/layer_1="TERRAIN_GROUND"
+3d_physics/layer_2="WALLS_STRUCTURES"
+3d_physics/layer_3="WATER_SURFACE"
+3d_physics/layer_4="GROUND_VEHICLES"
+3d_physics/layer_5="AIR_VEHICLES"
+3d_physics/layer_6="WATER_VEHICLES"
+3d_physics/layer_7="PROJECTILES"
+3d_physics/layer_8="MINES"
+3d_physics/layer_9="TRIGGERS"
 
 [physics]
 
