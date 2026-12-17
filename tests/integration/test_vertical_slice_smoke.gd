@@ -60,7 +60,7 @@ func _test_main_scene_1p_vs_cpu_smoke() -> void:
 
 	# Ensure autoload singletons exist on /root during standalone -s test execution
 	var added_autoloads: Array[Node] = []
-	var autoload_defs: Array[Dictionary] = [
+	var autoload_defs: Array = [
 		{"name": &"GameEvents", "path": "res://src/autoload/game_events.gd"},
 		{"name": &"DataRegistry", "path": "res://src/autoload/data_registry.gd"},
 		{"name": &"AudioManager", "path": "res://src/autoload/audio_manager.gd"},

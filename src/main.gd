@@ -549,7 +549,7 @@ func _create_centered_menu(
 	overlay_name: StringName,
 	title_text: String,
 	subtitle_text: String,
-	buttons: Array[Dictionary]
+	buttons: Array
 ) -> Control:
 	var root := ColorRect.new()
 	root.name = overlay_name
