@@ -1,0 +1,12 @@
+{
+  "schema_version": "0.1.0",
+  "description": "Decoupled audio key manifest consumed exclusively by the AudioManager autoload. Music/ambience uses .ogg; short rapid-fire SFX uses .wav.",
+  "buses": [
+    "Master",
+    "Music",
+    "SFX",
+    "UI",
+    "Voice"
+  ],
+  "entries": {}
+}

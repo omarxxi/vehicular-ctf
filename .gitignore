@@ -1,0 +1,42 @@
+# Godot 4+ specific ignores
+.godot/
+*.translation
+
+# Godot-specific ignores
+.import/
+export.cfg
+export_credentials.cfg
+
+# Imported translations (automatically generated from CSV files)
+*.translation
+
+# Mono-specific ignores (safety net)
+.mono/
+data_*/
+mono_crash.*.json
+
+# Exported build artifacts
+builds/
+build/
+exports/
+dist/
+*.exe
+*.pck
+*.zip
+*.apk
+*.aab
+*.dmg
+*.app/
+*.x86_64
+*.console.exe
+
+# Local editor caches & OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+*.log

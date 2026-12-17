@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - develop
+  push:
+    branches:
+      - develop
+      - main
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_LINUX_URL: https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+  GODOT_TEMPLATES_URL: https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz
+
+jobs:
+  validate:
+    name: Validate Data & Godot Project
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate JSON files under /data/
+        run: |
+          python3 - <<'EOF'
+          import json
+          import pathlib
+          import sys
+
+          data_dir = pathlib.Path("data")
+          json_files = sorted(data_dir.rglob("*.json"))
+          if not json_files:
+              print("ERROR: No JSON files found under data/", file=sys.stderr)
+              sys.exit(1)
+
+          errors = 0
+          for path in json_files:
+              try:
+                  with path.open("r", encoding="utf-8") as fh:
+                      json.load(fh)
+                  print(f"OK: {path}")
+              except Exception as exc:
+                  print(f"INVALID JSON: {path}: {exc}", file=sys.stderr)
+                  errors += 1
+
+          if errors:
+              sys.exit(1)
+          print(f"Validated {len(json_files)} JSON file(s) successfully.")
+          EOF
+
+      - name: Cache Godot 4.8-stable headless binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/godot-ci
+          key: godot-linux-${{ env.GODOT_VERSION }}
+
+      - name: Install Godot 4.8-stable (Linux x86_64)
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/godot-ci
+          curl -fSL "${GODOT_LINUX_URL}" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d ~/.cache/godot-ci
+          chmod +x ~/.cache/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64
+          rm -f /tmp/godot.zip
+
+      - name: Headless project import & GDScript syntax check
+        run: |
+          GODOT_BIN="$HOME/.cache/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64"
+          "$GODOT_BIN" --version
+          "$GODOT_BIN" --headless --path . --import
+          "$GODOT_BIN" --headless --path . --quit
+
+          # Parse-check every GDScript file when scripts exist
+          mapfile -t gd_files < <(find src tests addons -type f -name '*.gd' 2>/dev/null || true)
+          for script in "${gd_files[@]}"; do
+            echo "Checking GDScript: ${script}"
+            "$GODOT_BIN" --headless --path . --script "${script}" --check-only
+          done
+
+  export-windows:
+    name: Export Windows Desktop (x86_64)
+    needs: validate
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Export Windows Desktop build
+        id: export
+        uses: firebelley/godot-export@v8.0.0
+        with:
+          godot_executable_download_url: ${{ env.GODOT_LINUX_URL }}
+          godot_export_templates_download_url: ${{ env.GODOT_TEMPLATES_URL }}
+          relative_project_path: ./
+          cache: true
+          archive_output: true
+          archive_root_folder: true
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vehicular-ctf-windows-x86_64
+          path: ${{ steps.export.outputs.archive_directory }}
+          if-no-files-found: error
