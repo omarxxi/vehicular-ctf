@@ -72,8 +72,7 @@ jobs:
         run: |
           GODOT_BIN="$HOME/.cache/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64"
           "$GODOT_BIN" --version
-          "$GODOT_BIN" --headless --path . --import
-          "$GODOT_BIN" --headless --path . --quit
+          "$GODOT_BIN" --headless --editor --quit --path .
 
           # Parse-check every GDScript file when scripts exist
           mapfile -t gd_files < <(find src tests addons -type f -name '*.gd' 2>/dev/null || true)
