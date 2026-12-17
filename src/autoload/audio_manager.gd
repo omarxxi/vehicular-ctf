@@ -10,8 +10,10 @@ var _warned_missing_keys: Dictionary = {}
 
 func _ready() -> void:
 	load_manifest(MANIFEST_PATH)
-	if not GameEvents.sfx_requested.is_connected(_on_sfx_requested):
-		GameEvents.sfx_requested.connect(_on_sfx_requested)
+	var events := get_node_or_null("/root/GameEvents")
+	if events != null and events.has_signal(&"sfx_requested"):
+		if not events.is_connected(&"sfx_requested", _on_sfx_requested):
+			events.connect(&"sfx_requested", _on_sfx_requested)
 
 
 func load_manifest(path: String = MANIFEST_PATH) -> bool:

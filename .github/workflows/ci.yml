@@ -72,14 +72,20 @@ jobs:
         run: |
           GODOT_BIN="$HOME/.cache/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64"
           "$GODOT_BIN" --version
-          "$GODOT_BIN" --headless --editor --quit --path .
 
-          # Parse-check every GDScript file when scripts exist
-          mapfile -t gd_files < <(find src tests addons -type f -name '*.gd' 2>/dev/null || true)
-          for script in "${gd_files[@]}"; do
-            echo "Checking GDScript: ${script}"
-            "$GODOT_BIN" --headless --path . --script "${script}" --check-only
-          done
+          # 1. Headless editor import (builds .godot/ cache and class_name registry)
+          "$GODOT_BIN" --headless --editor --quit --path . 2>&1 | tee /tmp/godot_import.log
+          if grep -E "SCRIPT ERROR|Parse Error" /tmp/godot_import.log; then
+            echo "ERROR: GDScript parse/load error detected during headless import."
+            exit 1
+          fi
+
+          # 2. Headless runtime boot check (loads autoloads + main_scene and exits cleanly)
+          "$GODOT_BIN" --headless --quit --path . 2>&1 | tee /tmp/godot_boot.log
+          if grep -E "SCRIPT ERROR|Parse Error" /tmp/godot_boot.log; then
+            echo "ERROR: GDScript error detected during headless boot."
+            exit 1
+          fi
 
   export-windows:
     name: Export Windows Desktop (x86_64)
