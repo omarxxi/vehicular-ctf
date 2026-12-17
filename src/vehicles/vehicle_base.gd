@@ -1,0 +1,518 @@
+class_name VehicleBase
+extends CharacterBody3D
+## Base class for all Vehicular CTF units (Jeep, Tank, ASV, Helicopter, and Phase 2 units).
+## Loads stats from DataRegistry (with safe headless fallback), configures Jolt collision
+## layers from DataTypes, tracks hp/fuel/ammo, and strictly isolates visuals under VisualRoot.
+
+const LOW_FUEL_THRESHOLD_RATIO: float = 0.25
+const DEFAULT_GRAVITY: float = 24.0
+
+@export var vehicle_id: StringName = &"jeep"
+@export var team_id: int = DataTypes.TEAM_BLUE
+@export var player_id: int = 0
+@export var is_player_controlled: bool = false
+
+var stats: DataTypes.VehicleData = null
+var hp: float = 1.0
+var hp_max: float = 1.0
+var fuel: float = 100.0
+var fuel_max: float = 100.0
+var ammo_primary: int = 0
+var ammo_primary_max: int = 0
+var ammo_secondary: int = 0
+var ammo_secondary_max: int = 0
+var can_carry_flag: bool = false
+var can_clear_mines: bool = false
+var domain: StringName = DataTypes.DOMAIN_GROUND
+var armor_class: StringName = DataTypes.ARMOR_FRAGILE
+var structure_damage_multiplier: float = 1.0
+
+## Phase 2 reserved hook for Submarine.
+var submerged_state: bool = false
+
+var is_destroyed: bool = false
+var is_fuel_depleted: bool = false
+var is_in_bay: bool = false
+var low_fuel_warned: bool = false
+
+## External control inputs (used by AI bots or automated tests when is_player_controlled == false).
+var external_move_input: Vector2 = Vector2.ZERO
+var external_aim_dir: Vector3 = Vector3.ZERO
+var external_fire_primary: bool = false
+var external_fire_secondary: bool = false
+
+var primary_cooldown_sec: float = 0.25
+var secondary_cooldown_sec: float = 0.75
+var _primary_timer: float = 0.0
+var _secondary_timer: float = 0.0
+
+var weapon_hardpoint: Marker3D = null
+var interaction_area: Area3D = null
+
+
+func _ready() -> void:
+	_ensure_canonical_nodes()
+	load_vehicle_data(vehicle_id)
+	if is_player_controlled:
+		VehicleInput.ensure_actions_registered()
+
+
+func load_vehicle_data(id: StringName = &"") -> void:
+	if id != &"":
+		vehicle_id = id
+
+	var loaded: DataTypes.VehicleData = null
+	var registry: Node = get_node_or_null("/root/DataRegistry")
+	if registry != null and registry.has_method("get_vehicle_data"):
+		loaded = registry.call("get_vehicle_data", vehicle_id)
+
+	stats = loaded if loaded != null else _build_fallback_stats()
+
+	hp_max = float(maxi(1, stats.hp))
+	hp = hp_max
+	fuel_max = maxf(1.0, stats.fuel_max)
+	fuel = fuel_max
+	ammo_primary_max = maxi(0, stats.ammo_primary)
+	ammo_primary = ammo_primary_max
+	ammo_secondary_max = maxi(0, stats.ammo_secondary)
+	ammo_secondary = ammo_secondary_max
+	can_carry_flag = stats.can_carry_flag
+	can_clear_mines = stats.can_clear_mines
+	domain = stats.domain if stats.domain != &"" else DataTypes.DOMAIN_GROUND
+	armor_class = stats.armor_class if stats.armor_class != &"" else DataTypes.ARMOR_FRAGILE
+	structure_damage_multiplier = stats.structure_damage_multiplier if stats.structure_damage_multiplier > 0.0 else 1.0
+
+	is_destroyed = false
+	is_fuel_depleted = false
+	low_fuel_warned = false
+
+	_configure_collision_layers()
+	_rebuild_visual_root()
+
+
+func _physics_process(delta: float) -> void:
+	if is_destroyed or is_in_bay:
+		return
+
+	_primary_timer = maxf(0.0, _primary_timer - delta)
+	_secondary_timer = maxf(0.0, _secondary_timer - delta)
+
+	var move_input: Vector2 = _read_move_input()
+	var aim_dir: Vector3 = _read_aim_direction()
+	var wants_primary: bool = _read_fire_primary()
+	var wants_secondary: bool = _read_fire_secondary()
+
+	_update_fuel(delta, move_input)
+	_apply_movement(delta, move_input, aim_dir)
+
+	if wants_primary and _primary_timer <= 0.0:
+		try_fire_primary()
+	if wants_secondary and _secondary_timer <= 0.0:
+		try_fire_secondary()
+
+
+func try_fire_primary() -> bool:
+	if is_destroyed or is_in_bay or _primary_timer > 0.0:
+		return false
+	if ammo_primary <= 0:
+		_primary_timer = primary_cooldown_sec
+		_emit_sfx(&"weapon_dry_fire", true)
+		return false
+	ammo_primary -= 1
+	_primary_timer = primary_cooldown_sec
+	_fire_primary()
+	return true
+
+
+func try_fire_secondary() -> bool:
+	if is_destroyed or is_in_bay or _secondary_timer > 0.0:
+		return false
+	if ammo_secondary <= 0:
+		_secondary_timer = secondary_cooldown_sec
+		_emit_sfx(&"weapon_dry_fire", true)
+		return false
+	ammo_secondary -= 1
+	_secondary_timer = secondary_cooldown_sec
+	_fire_secondary()
+	return true
+
+
+func take_damage(amount: float, weapon_class: StringName = &"default", killer_id: int = -1) -> float:
+	if is_destroyed or is_in_bay or amount <= 0.0:
+		return 0.0
+
+	var mult: float = get_damage_multiplier(weapon_class, armor_class)
+	if mult <= 0.0:
+		return 0.0
+
+	var final_damage: float = amount * mult
+	if armor_class == DataTypes.ARMOR_FRAGILE:
+		final_damage = maxf(final_damage, hp)
+
+	hp = maxf(0.0, hp - final_damage)
+	if hp <= 0.0:
+		_destroy(killer_id)
+	else:
+		_emit_sfx(_get_sfx_key(&"hit", &"impact_light"), true)
+	return final_damage
+
+
+func refill(hp_delta: float, fuel_delta: float, ammo_p: int, ammo_s: int) -> bool:
+	if is_destroyed:
+		return false
+
+	var changed: bool = false
+	if hp_delta > 0.0 and hp < hp_max:
+		hp = minf(hp_max, hp + hp_delta)
+		changed = true
+	if fuel_delta > 0.0 and fuel < fuel_max:
+		fuel = minf(fuel_max, fuel + fuel_delta)
+		changed = true
+		if fuel > 0.0:
+			is_fuel_depleted = false
+		if fuel > fuel_max * LOW_FUEL_THRESHOLD_RATIO:
+			low_fuel_warned = false
+	if ammo_p > 0 and ammo_primary < ammo_primary_max:
+		ammo_primary = mini(ammo_primary_max, ammo_primary + ammo_p)
+		changed = true
+	if ammo_s > 0 and ammo_secondary < ammo_secondary_max:
+		ammo_secondary = mini(ammo_secondary_max, ammo_secondary + ammo_s)
+		changed = true
+
+	if changed:
+		_emit_sfx(&"bay_resupply_tick", true)
+	return changed
+
+
+func request_bay_action(action: StringName) -> void:
+	var events: Node = _get_game_events()
+	if events != null and events.has_signal("vehicle_bay_requested"):
+		events.emit_signal("vehicle_bay_requested", player_id, team_id, action)
+
+
+static func get_damage_multiplier(weapon_class: StringName, target_armor: StringName) -> float:
+	match weapon_class:
+		&"light_mg", &"autocannon":
+			match target_armor:
+				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_LIGHT:
+					return 1.0
+				DataTypes.ARMOR_MEDIUM:
+					return 0.35
+				DataTypes.ARMOR_HEAVY:
+					return 0.2
+		&"tank_cannon":
+			match target_armor:
+				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_MEDIUM:
+					return 1.0
+				DataTypes.ARMOR_LIGHT:
+					return 1.25
+				DataTypes.ARMOR_HEAVY:
+					return 0.75
+		&"asv_mortar", &"breacher":
+			match target_armor:
+				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_MEDIUM:
+					return 1.0
+				DataTypes.ARMOR_LIGHT:
+					return 0.5
+				DataTypes.ARMOR_HEAVY:
+					return 0.85
+		&"micro_missile":
+			match target_armor:
+				DataTypes.ARMOR_FRAGILE:
+					return 1.0
+				DataTypes.ARMOR_LIGHT:
+					return 0.75
+				DataTypes.ARMOR_MEDIUM:
+					return 0.85
+				DataTypes.ARMOR_HEAVY:
+					return 0.65
+		&"landmine":
+			match target_armor:
+				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_MEDIUM:
+					return 1.0
+				DataTypes.ARMOR_LIGHT:
+					return 0.0
+				DataTypes.ARMOR_HEAVY:
+					return 0.75
+	return 1.0
+
+
+## Virtual hooks overridden by vehicle subclasses.
+func _apply_movement(delta: float, move_input: Vector2, _aim_dir: Vector3) -> void:
+	if is_fuel_depleted:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if not is_on_floor():
+			velocity.y -= DEFAULT_GRAVITY * delta
+		move_and_slide()
+		return
+
+	var max_speed: float = stats.speed if stats != null else 12.0
+	var accel_rate: float = stats.accel if stats != null else 10.0
+	var turn_deg: float = stats.turn_rate if stats != null else 120.0
+
+	if absf(move_input.x) > 0.01:
+		var turn_sign: float = -1.0 if move_input.y >= -0.05 else 1.0
+		rotate_y(deg_to_rad(turn_deg) * move_input.x * turn_sign * delta)
+
+	var forward: Vector3 = -global_transform.basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var target_vel: Vector3 = forward * (move_input.y * max_speed)
+	var horiz := Vector3(velocity.x, 0.0, velocity.z)
+	horiz = horiz.move_toward(target_vel, accel_rate * delta)
+	velocity.x = horiz.x
+	velocity.z = horiz.z
+
+	if not is_on_floor():
+		velocity.y -= DEFAULT_GRAVITY * delta
+	elif velocity.y < 0.0:
+		velocity.y = 0.0
+
+	move_and_slide()
+
+
+func _fire_primary() -> void:
+	pass
+
+
+func _fire_secondary() -> void:
+	pass
+
+
+func _on_fuel_depleted() -> void:
+	velocity.x = 0.0
+	velocity.z = 0.0
+
+
+func _build_fallback_stats() -> DataTypes.VehicleData:
+	var v := DataTypes.VehicleData.new()
+	v.id = vehicle_id
+	v.display_name = String(vehicle_id).capitalize()
+	v.phase = 1
+	v.hp = 1
+	v.speed = 15.0
+	v.accel = 12.0
+	v.turn_rate = 120.0
+	v.armor_class = DataTypes.ARMOR_FRAGILE
+	v.can_carry_flag = false
+	v.can_clear_mines = false
+	v.fuel_max = 100.0
+	v.fuel_drain_move_per_sec = 1.5
+	v.fuel_drain_idle_per_sec = 0.15
+	v.ammo_primary = 50
+	v.ammo_secondary = 5
+	v.domain = DataTypes.DOMAIN_GROUND
+	v.structure_damage_multiplier = 1.0
+	return v
+
+
+func _get_collider_size() -> Vector3:
+	return Vector3(2.2, 1.4, 3.6)
+
+
+func _populate_placeholder_visuals(visual_root: Node3D) -> void:
+	var body_mesh := MeshInstance3D.new()
+	body_mesh.name = "PlaceholderBody"
+	var box := BoxMesh.new()
+	box.size = _get_collider_size()
+	body_mesh.mesh = box
+	body_mesh.material_override = _make_team_material(team_id)
+	visual_root.add_child(body_mesh)
+
+
+func _update_fuel(delta: float, move_input: Vector2) -> void:
+	if is_fuel_depleted or stats == null:
+		return
+
+	var is_moving: bool = move_input.length_squared() > 0.01 or Vector2(velocity.x, velocity.z).length_squared() > 0.25
+	var drain_rate: float = stats.fuel_drain_move_per_sec if is_moving else stats.fuel_drain_idle_per_sec
+	fuel = maxf(0.0, fuel - drain_rate * delta)
+
+	if not low_fuel_warned and fuel <= fuel_max * LOW_FUEL_THRESHOLD_RATIO:
+		low_fuel_warned = true
+		_emit_sfx(&"ui_low_fuel_warning", false)
+
+	if fuel <= 0.0:
+		is_fuel_depleted = true
+		_on_fuel_depleted()
+
+
+func _destroy(killer_id: int = -1) -> void:
+	if is_destroyed:
+		return
+	is_destroyed = true
+	hp = 0.0
+	velocity = Vector3.ZERO
+	_emit_sfx(_get_sfx_key(&"destroy", &"explosion_medium"), true)
+	_emit_unit_destroyed(killer_id)
+
+
+func _spawn_projectile(params: Dictionary) -> Projectile:
+	var proj := Projectile.new()
+	var spawn_pos: Vector3 = weapon_hardpoint.global_position if weapon_hardpoint != null else global_position
+	var merged: Dictionary = params.duplicate()
+	merged["owner_team_id"] = team_id
+	merged["owner_player_id"] = player_id
+	merged["owner_node_id"] = get_instance_id()
+	if not merged.has("structure_damage_multiplier"):
+		merged["structure_damage_multiplier"] = structure_damage_multiplier
+
+	var parent_node: Node = get_parent() if get_parent() != null else self
+	parent_node.add_child(proj)
+	proj.global_position = spawn_pos
+	proj.configure(merged)
+	return proj
+
+
+func _ensure_canonical_nodes() -> void:
+	if get_node_or_null("CollisionShape3D") == null:
+		var col := CollisionShape3D.new()
+		col.name = "CollisionShape3D"
+		var box := BoxShape3D.new()
+		box.size = _get_collider_size()
+		col.shape = box
+		add_child(col)
+
+	var existing_hp: Node = get_node_or_null("WeaponHardpoint")
+	if existing_hp is Marker3D:
+		weapon_hardpoint = existing_hp as Marker3D
+	else:
+		weapon_hardpoint = Marker3D.new()
+		weapon_hardpoint.name = "WeaponHardpoint"
+		weapon_hardpoint.position = Vector3(0.0, 0.5, -2.1)
+		add_child(weapon_hardpoint)
+
+	var existing_area: Node = get_node_or_null("InteractionArea")
+	if existing_area is Area3D:
+		interaction_area = existing_area as Area3D
+	else:
+		interaction_area = Area3D.new()
+		interaction_area.name = "InteractionArea"
+		var area_col := CollisionShape3D.new()
+		area_col.name = "InteractionShape"
+		var area_box := BoxShape3D.new()
+		area_box.size = _get_collider_size() * 1.15
+		area_col.shape = area_box
+		interaction_area.add_child(area_col)
+		add_child(interaction_area)
+
+	if get_node_or_null("VisualRoot") == null:
+		var vr := Node3D.new()
+		vr.name = "VisualRoot"
+		add_child(vr)
+
+
+func _configure_collision_layers() -> void:
+	collision_layer = 0
+	collision_mask = 0
+
+	match domain:
+		DataTypes.DOMAIN_AIR:
+			set_collision_layer_value(DataTypes.LAYER_AIR_VEHICLES, true)
+			set_collision_mask_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+			set_collision_mask_value(DataTypes.LAYER_AIR_VEHICLES, true)
+		DataTypes.DOMAIN_WATER:
+			set_collision_layer_value(DataTypes.LAYER_WATER_VEHICLES, true)
+			set_collision_mask_value(DataTypes.LAYER_TERRAIN_GROUND, true)
+			set_collision_mask_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+			set_collision_mask_value(DataTypes.LAYER_WATER_VEHICLES, true)
+		_:
+			set_collision_layer_value(DataTypes.LAYER_GROUND_VEHICLES, true)
+			set_collision_mask_value(DataTypes.LAYER_TERRAIN_GROUND, true)
+			set_collision_mask_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+			set_collision_mask_value(DataTypes.LAYER_WATER_SURFACE, true)
+			set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
+			set_collision_mask_value(DataTypes.LAYER_MINES, true)
+
+	if interaction_area != null:
+		interaction_area.collision_layer = collision_layer
+		interaction_area.collision_mask = 0
+		interaction_area.set_collision_mask_value(DataTypes.LAYER_TRIGGERS, true)
+		if domain == DataTypes.DOMAIN_GROUND:
+			interaction_area.set_collision_mask_value(DataTypes.LAYER_MINES, true)
+
+
+func _rebuild_visual_root() -> void:
+	var visual_root: Node3D = get_node_or_null("VisualRoot") as Node3D
+	if visual_root == null:
+		return
+
+	for child: Node in visual_root.get_children():
+		child.queue_free()
+
+	if stats != null and stats.visual_scene_path != "" and ResourceLoader.exists(stats.visual_scene_path):
+		var packed: Resource = ResourceLoader.load(stats.visual_scene_path)
+		if packed is PackedScene:
+			var inst: Node = (packed as PackedScene).instantiate()
+			visual_root.add_child(inst)
+			return
+
+	_populate_placeholder_visuals(visual_root)
+
+
+func _make_team_material(tid: int, shade: float = 1.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	var base_color: Color = Color(0.55, 0.58, 0.62)
+	if tid == DataTypes.TEAM_BLUE:
+		base_color = Color(0.16, 0.45, 0.92)
+	elif tid == DataTypes.TEAM_RED:
+		base_color = Color(0.90, 0.22, 0.18)
+	mat.albedo_color = Color(
+		clampf(base_color.r * shade, 0.0, 1.0),
+		clampf(base_color.g * shade, 0.0, 1.0),
+		clampf(base_color.b * shade, 0.0, 1.0)
+	)
+	return mat
+
+
+func _read_move_input() -> Vector2:
+	if is_player_controlled:
+		return VehicleInput.get_move_vector(player_id)
+	return external_move_input
+
+
+func _read_aim_direction() -> Vector3:
+	if is_player_controlled:
+		var stick: Vector2 = VehicleInput.get_aim_stick_vector(player_id)
+		if stick.length_squared() > 0.04:
+			return Vector3(stick.x, 0.0, stick.y).normalized()
+	if external_aim_dir.length_squared() > 0.0001:
+		return external_aim_dir.normalized()
+	var fwd: Vector3 = -global_transform.basis.z
+	fwd.y = 0.0
+	return fwd.normalized() if fwd.length_squared() > 0.0001 else Vector3.FORWARD
+
+
+func _read_fire_primary() -> bool:
+	if is_player_controlled:
+		return VehicleInput.is_action_pressed_for_player(player_id, &"fire_primary")
+	return external_fire_primary
+
+
+func _read_fire_secondary() -> bool:
+	if is_player_controlled:
+		return VehicleInput.is_action_pressed_for_player(player_id, &"fire_secondary")
+	return external_fire_secondary
+
+
+func _get_sfx_key(action_name: StringName, fallback: StringName) -> StringName:
+	if stats != null and stats.sfx_keys.has(String(action_name)):
+		return StringName(str(stats.sfx_keys[String(action_name)]))
+	return fallback
+
+
+func _get_game_events() -> Node:
+	return get_node_or_null("/root/GameEvents")
+
+
+func _emit_sfx(event_key: StringName, is_spatial: bool = true) -> void:
+	var events: Node = _get_game_events()
+	if events != null and events.has_signal("sfx_requested"):
+		events.emit_signal("sfx_requested", event_key, global_position, is_spatial)
+
+
+func _emit_unit_destroyed(killer_id: int = -1) -> void:
+	var events: Node = _get_game_events()
+	if events != null and events.has_signal("unit_destroyed"):
+		events.emit_signal("unit_destroyed", get_instance_id(), team_id, vehicle_id, killer_id, global_position)

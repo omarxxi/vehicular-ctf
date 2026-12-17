@@ -1,12 +1,12 @@
-# Arcade Vehicle Addon (Placeholder)
+# Arcade Vehicle Addon (`addons/arcade_vehicle`)
 
-This directory is reserved for the vendored **MIT-licensed** arcade vehicle suspension framework targeting RayCast3D-based ground vehicles (Jeep, ASV):
+Clean-room **MIT-licensed** RayCast3D 4-wheel arcade suspension helper for Godot 4.8 (Jolt Physics 3D), following the raycast spring-damper wheel patterns popularized by `HaileNegash/godot4-vehicle-framework`.
 
-- **Upstream Target:** `HaileNegash/godot4-vehicle-framework`
-- **License:** MIT (retain upstream `LICENSE` file when vendoring)
-- **Planned Phase:** Phase 2 (Core 4-Unit Prototype)
+## Contents
+- `LICENSE`: MIT license and attribution notice.
+- `arcade_wheel_ray.gd` (`class_name ArcadeWheelRay`): Individual `RayCast3D` wheel computing spring compression, spring-damper vertical force, ground contact normal, and lateral traction factor.
+- `arcade_suspension_rig.gd` (`class_name ArcadeSuspensionRig`): 4-wheel rig (`FL`, `FR`, `RL`, `RR`) managing wheel rays, computing aggregate suspension lift, ground normal, chassis pitch/roll response, and traction multiplier.
 
-## Vendoring Rules
-1. Only vendor MIT-compatible source files and retain the original license/attribution notice.
-2. Keep vendored code cleanly isolated inside `addons/arcade_vehicle/` so game-specific vehicle controllers live in `src/vehicles/` and load parameters from `data/vehicles/*.json`.
-3. Do not reference visual meshes or hardcoded audio paths inside physics/suspension scripts.
+## Decoupling Guarantee
+- Zero references to `MeshInstance3D`, materials, `VisualRoot`, or audio paths.
+- Consumed by `JeepController` and `ASVController` in `src/vehicles/` with vehicle stats loaded from `data/vehicles/*.json`.
