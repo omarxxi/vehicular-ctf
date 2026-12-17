@@ -480,7 +480,7 @@ func _on_vehicle_bay_requested(player_id: int, team_id: int, action: StringName)
 		return
 	if action == &"enter" or action == &"swap":
 		var bay_ui: VehicleBayUI = _player_bays.get(player_id, null)
-		if bay_ui != null:
+		if bay_ui != null and not bay_ui.is_bay_open():
 			bay_ui.open_bay(player_id, team_id)
 
 
