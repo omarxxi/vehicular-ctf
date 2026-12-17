@@ -129,7 +129,9 @@ func _handle_hit(target: Node) -> void:
 	if _is_mine_node(target):
 		if not can_clear_mines:
 			return
-		if target.has_method("clear_mine"):
+		if target.has_method("try_clear"):
+			target.call("try_clear", self)
+		elif target.has_method("clear_mine"):
 			target.call("clear_mine", owner_player_id)
 		elif target.has_method("take_damage"):
 			target.call("take_damage", damage, weapon_class, owner_player_id)
@@ -169,9 +171,10 @@ func _is_structure_node(target: Node) -> bool:
 
 func _impact_and_free() -> void:
 	_has_impacted = true
-	var events: Node = get_node_or_null("/root/GameEvents")
-	if events != null and events.has_signal("sfx_requested"):
-		events.emit_signal("sfx_requested", impact_sfx_key, global_position, true)
+	if is_inside_tree():
+		var events: Node = get_node_or_null("/root/GameEvents")
+		if events != null and events.has_signal("sfx_requested"):
+			events.emit_signal("sfx_requested", impact_sfx_key, global_position, true)
 	queue_free()
 
 

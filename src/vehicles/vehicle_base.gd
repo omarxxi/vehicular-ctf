@@ -62,9 +62,10 @@ func load_vehicle_data(id: StringName = &"") -> void:
 		vehicle_id = id
 
 	var loaded: DataTypes.VehicleData = null
-	var registry: Node = get_node_or_null("/root/DataRegistry")
-	if registry != null and registry.has_method("get_vehicle_data"):
-		loaded = registry.call("get_vehicle_data", vehicle_id)
+	if is_inside_tree():
+		var registry: Node = get_node_or_null("/root/DataRegistry")
+		if registry != null and registry.has_method("get_vehicle_data"):
+			loaded = registry.call("get_vehicle_data", vehicle_id)
 
 	stats = loaded if loaded != null else _build_fallback_stats()
 
@@ -503,6 +504,8 @@ func _get_sfx_key(action_name: StringName, fallback: StringName) -> StringName:
 
 
 func _get_game_events() -> Node:
+	if not is_inside_tree():
+		return null
 	return get_node_or_null("/root/GameEvents")
 
 
