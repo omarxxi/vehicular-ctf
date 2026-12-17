@@ -6,10 +6,22 @@ const TEST_SUITES: Array[String] = [
 	"res://tests/unit/test_json_schemas.gd",
 	"res://tests/unit/test_audio_manager.gd",
 	"res://tests/integration/test_ctf_and_mines.gd",
+	"res://tests/integration/test_vertical_slice_smoke.gd",
 ]
 
 
-func _initialize() -> void:
+var _has_run: bool = false
+
+
+func _process(_delta: float) -> bool:
+	if _has_run:
+		return true
+	_has_run = true
+	_run_all_suites()
+	return true
+
+
+func _run_all_suites() -> void:
 	var total_passed: int = 0
 	var total_failed: int = 0
 	var total_skipped: int = 0

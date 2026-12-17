@@ -90,10 +90,14 @@ jobs:
       - name: Run headless unit & integration tests
         run: |
           GODOT_BIN="$HOME/.cache/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64"
-          set -o pipefail
+          set +e
           "$GODOT_BIN" --headless --path . -s res://tests/run_tests.gd 2>&1 | tee /tmp/godot_tests.log
-          if grep -E "SCRIPT ERROR|Parse Error" /tmp/godot_tests.log; then
-            echo "ERROR: GDScript error detected during headless test run."
+          TEST_EXIT=${PIPESTATUS[0]}
+          set -e
+          if [ "$TEST_EXIT" -ne 0 ] || grep -Eq "SCRIPT ERROR|Parse Error" /tmp/godot_tests.log; then
+            grep -E "FAIL:|SCRIPT ERROR|Parse Error|ERROR:|SUMMARY:" /tmp/godot_tests.log | head -n 20 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
             exit 1
           fi
 
