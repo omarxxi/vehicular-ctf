@@ -1,0 +1,28 @@
+{
+  "id": "helicopter",
+  "display_name": "Attack Helicopter",
+  "phase": 1,
+  "hp": 55,
+  "speed": 20.0,
+  "accel": 22.0,
+  "turn_rate": 210.0,
+  "armor_class": "light",
+  "can_carry_flag": false,
+  "can_clear_mines": true,
+  "fuel_max": 90.0,
+  "fuel_drain_move_per_sec": 2.2,
+  "fuel_drain_idle_per_sec": 0.9,
+  "ammo_primary": 160,
+  "ammo_secondary": 8,
+  "domain": "air",
+  "min_forward_speed": 0.0,
+  "structure_damage_multiplier": 1.0,
+  "visual_scene_path": "",
+  "sfx_keys": {
+    "engine_loop": "heli_rotor_loop",
+    "fire_primary": "heli_autocannon_fire",
+    "fire_secondary": "heli_missile_fire",
+    "hit": "impact_light",
+    "destroy": "explosion_medium"
+  }
+}

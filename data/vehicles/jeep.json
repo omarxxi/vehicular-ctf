@@ -1,0 +1,27 @@
+{
+  "id": "jeep",
+  "display_name": "Recon Jeep",
+  "phase": 1,
+  "hp": 1,
+  "speed": 24.0,
+  "accel": 18.0,
+  "turn_rate": 165.0,
+  "armor_class": "fragile",
+  "can_carry_flag": true,
+  "can_clear_mines": false,
+  "fuel_max": 100.0,
+  "fuel_drain_move_per_sec": 1.6,
+  "fuel_drain_idle_per_sec": 0.15,
+  "ammo_primary": 120,
+  "ammo_secondary": 3,
+  "domain": "ground",
+  "structure_damage_multiplier": 0.15,
+  "visual_scene_path": "",
+  "sfx_keys": {
+    "engine_loop": "jeep_engine_loop",
+    "fire_primary": "jeep_mg_fire",
+    "fire_secondary": "jeep_turbo_boost",
+    "hit": "impact_light",
+    "destroy": "explosion_small"
+  }
+}

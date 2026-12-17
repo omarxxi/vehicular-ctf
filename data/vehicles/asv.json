@@ -1,0 +1,27 @@
+{
+  "id": "asv",
+  "display_name": "Heavy Breacher ASV",
+  "phase": 1,
+  "hp": 220,
+  "speed": 9.0,
+  "accel": 6.5,
+  "turn_rate": 75.0,
+  "armor_class": "heavy",
+  "can_carry_flag": false,
+  "can_clear_mines": false,
+  "fuel_max": 140.0,
+  "fuel_drain_move_per_sec": 1.4,
+  "fuel_drain_idle_per_sec": 0.2,
+  "ammo_primary": 36,
+  "ammo_secondary": 6,
+  "domain": "ground",
+  "structure_damage_multiplier": 2.5,
+  "visual_scene_path": "",
+  "sfx_keys": {
+    "engine_loop": "asv_engine_loop",
+    "fire_primary": "asv_mortar_fire",
+    "fire_secondary": "asv_mine_deploy",
+    "hit": "impact_heavy",
+    "destroy": "explosion_large"
+  }
+}

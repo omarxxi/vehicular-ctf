@@ -1,0 +1,28 @@
+{
+  "id": "tank",
+  "display_name": "Battle Tank",
+  "phase": 1,
+  "hp": 120,
+  "speed": 13.0,
+  "accel": 10.0,
+  "turn_rate": 105.0,
+  "armor_class": "medium",
+  "can_carry_flag": false,
+  "can_clear_mines": false,
+  "fuel_max": 120.0,
+  "fuel_drain_move_per_sec": 1.8,
+  "fuel_drain_idle_per_sec": 0.2,
+  "ammo_primary": 40,
+  "ammo_secondary": 16,
+  "domain": "ground",
+  "turret_turn_rate": 180.0,
+  "structure_damage_multiplier": 1.0,
+  "visual_scene_path": "",
+  "sfx_keys": {
+    "engine_loop": "tank_engine_loop",
+    "fire_primary": "tank_cannon_fire",
+    "fire_secondary": "tank_coax_fire",
+    "hit": "impact_medium",
+    "destroy": "explosion_medium"
+  }
+}
