@@ -85,7 +85,7 @@ func start_match(is_split_screen: bool = false, map_id: StringName = DEFAULT_MAP
 
 	_is_split_screen = is_split_screen
 	_is_paused = false
-	get_tree().paused = false
+	_set_tree_paused(false)
 
 	# 1. Build graybox map via MapBuilder
 	map_builder = MapBuilder.new()
@@ -186,9 +186,15 @@ func set_paused(paused: bool) -> void:
 	if not _match_active:
 		return
 	_is_paused = paused
-	get_tree().paused = _is_paused
+	_set_tree_paused(_is_paused)
 	if _pause_overlay != null:
 		_pause_overlay.visible = _is_paused
+
+
+func _set_tree_paused(paused: bool) -> void:
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		tree.paused = paused
 
 
 func is_match_active() -> bool:
@@ -487,7 +493,7 @@ func _on_vehicle_bay_requested(player_id: int, team_id: int, action: StringName)
 func _on_match_ended(winner_team_id: int, reason: StringName) -> void:
 	_match_active = false
 	_is_paused = false
-	get_tree().paused = false
+	_set_tree_paused(false)
 
 	var winner_text: String = "DRAW"
 	if winner_team_id == DataTypes.TEAM_BLUE:
@@ -649,7 +655,7 @@ func _build_post_match_overlay() -> void:
 func _show_launch_menu() -> void:
 	_match_active = false
 	_is_paused = false
-	get_tree().paused = false
+	_set_tree_paused(false)
 	if _launch_overlay != null:
 		_launch_overlay.visible = true
 	if _pause_overlay != null:
@@ -661,7 +667,7 @@ func _show_launch_menu() -> void:
 func _teardown_match() -> void:
 	_match_active = false
 	_is_paused = false
-	get_tree().paused = false
+	_set_tree_paused(false)
 
 	_respawn_timers.clear()
 	_player_huds.clear()

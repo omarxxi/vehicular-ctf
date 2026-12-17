@@ -10,7 +10,18 @@ const TEST_SUITES: Array[String] = [
 ]
 
 
-func _initialize() -> void:
+var _has_run: bool = false
+
+
+func _process(_delta: float) -> bool:
+	if _has_run:
+		return true
+	_has_run = true
+	_run_all_suites()
+	return true
+
+
+func _run_all_suites() -> void:
 	var total_passed: int = 0
 	var total_failed: int = 0
 	var total_skipped: int = 0

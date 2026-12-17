@@ -35,16 +35,19 @@ func _test_p1_p2_input_bindings_conflict_free() -> void:
 		_assert_true(InputMap.has_action(p1_action), "InputMap registered P1 action '%s'" % str(p1_action))
 		for ev: InputEvent in InputMap.action_get_events(p1_action):
 			if ev is InputEventKey:
-				var kc: int = (ev as InputEventKey).keycode
-				p1_keys[kc] = str(p1_action)
+				var key_ev := ev as InputEventKey
+				var kc: int = key_ev.physical_keycode if key_ev.physical_keycode != 0 else key_ev.keycode
+				if kc != 0:
+					p1_keys[kc] = str(p1_action)
 
 	for base_action: StringName in VehicleInput.PLAYER_ACTIONS:
 		var p2_action: StringName = VehicleInput.get_player_action_name(1, base_action)
 		_assert_true(InputMap.has_action(p2_action), "InputMap registered P2 action '%s'" % str(p2_action))
 		for ev: InputEvent in InputMap.action_get_events(p2_action):
 			if ev is InputEventKey:
-				var kc: int = (ev as InputEventKey).keycode
-				if p1_keys.has(kc):
+				var key_ev := ev as InputEventKey
+				var kc: int = key_ev.physical_keycode if key_ev.physical_keycode != 0 else key_ev.keycode
+				if kc != 0 and p1_keys.has(kc):
 					conflict_found = true
 					conflict_desc = "%s conflicts with %s on keycode %d" % [str(p2_action), str(p1_keys[kc]), kc]
 
