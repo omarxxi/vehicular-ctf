@@ -1,0 +1,556 @@
+class_name MapBuilder
+extends Node3D
+## Runtime JSON-to-graybox 3D map instancer.
+## Reads DataTypes.MapData (or DataRegistry.get_map_data(map_id)) and builds
+## StaticBody3D tiles, destructible structures, turrets, resupply bays, and CTF objectives
+## with all graybox CSGBox3D visuals isolated inside VisualRoot children.
+
+const GROUND_SLAB_HEIGHT: float = 1.0
+const SOLID_WALL_HEIGHT: float = 12.0
+const DESTRUCTIBLE_WALL_HEIGHT: float = 5.0
+const BRIDGE_DECK_HEIGHT: float = 0.6
+const WATER_SURFACE_Y: float = -1.5
+const COMMAND_CORE_DEFAULT_HP: int = 500
+const DESTRUCTIBLE_WALL_DEFAULT_HP: int = 200
+
+const COLOR_GROUND: Color = Color(0.42, 0.48, 0.36)
+const COLOR_WALL_SOLID: Color = Color(0.26, 0.28, 0.31)
+const COLOR_WALL_DESTRUCTIBLE: Color = Color(0.68, 0.44, 0.24)
+const COLOR_DEEP_WATER: Color = Color(0.08, 0.24, 0.44)
+const COLOR_BRIDGE: Color = Color(0.54, 0.54, 0.58)
+const COLOR_BASE_BLUE: Color = Color(0.20, 0.38, 0.64)
+const COLOR_BASE_RED: Color = Color(0.64, 0.22, 0.22)
+const COLOR_VAULT_DOOR: Color = Color(0.82, 0.66, 0.20)
+const COLOR_COMMAND_CORE: Color = Color(0.86, 0.86, 0.90)
+const COLOR_TURRET: Color = Color(0.32, 0.32, 0.36)
+const COLOR_BAY: Color = Color(0.24, 0.72, 0.42)
+const COLOR_CAPTURE_PAD: Color = Color(0.92, 0.84, 0.26)
+
+var map_root: Node3D = null
+var current_map_data: DataTypes.MapData = null
+var flags: Dictionary = {}
+var structures: Dictionary = {}
+var turrets: Array[BaseTurret] = []
+var resupply_bays: Array[ResupplyBay] = []
+var capture_pads: Dictionary = {}
+
+
+func build_map(map_id: StringName) -> Node3D:
+	var registry: Node = _get_data_registry()
+	if registry == null:
+		push_error("MapBuilder: DataRegistry autoload not available.")
+		return null
+	var map_data: DataTypes.MapData = registry.call("get_map_data", map_id)
+	if map_data == null:
+		push_error("MapBuilder: Unknown map_id '%s'." % str(map_id))
+		return null
+	return build_from_map_data(map_data)
+
+
+func build_from_map_data(map_data: DataTypes.MapData) -> Node3D:
+	clear_map()
+	if map_data == null:
+		push_error("MapBuilder: map_data is null.")
+		return null
+
+	current_map_data = map_data
+	map_root = Node3D.new()
+	map_root.name = "MapRoot_%s" % str(map_data.map_id)
+	add_child(map_root)
+
+	var tiles_root := Node3D.new()
+	tiles_root.name = "Tiles"
+	map_root.add_child(tiles_root)
+
+	var structures_root := Node3D.new()
+	structures_root.name = "Structures"
+	map_root.add_child(structures_root)
+
+	var objectives_root := Node3D.new()
+	objectives_root.name = "Objectives"
+	map_root.add_child(objectives_root)
+
+	var tile_size: float = map_data.tile_size_m
+	var wall_overrides: Dictionary = _index_destructible_walls(map_data.destructible_walls)
+	var bridge_tile_set: Dictionary = _index_bridge_tiles(map_data.destructible_bridges)
+
+	for row_idx: int in range(map_data.grid.size()):
+		var row_str: String = str(map_data.grid[row_idx])
+		for col_idx: int in range(row_str.length()):
+			var code: String = row_str.substr(col_idx, 1)
+			var tile_type: String = str(map_data.tile_legend.get(code, "ground"))
+			var tile_coord := Vector2i(col_idx, row_idx)
+			_build_tile(
+				tiles_root,
+				structures_root,
+				tile_coord,
+				tile_type,
+				tile_size,
+				wall_overrides,
+				bridge_tile_set
+			)
+
+	_build_bridges(structures_root, map_data.destructible_bridges, tile_size)
+	_build_flag_vaults(structures_root, objectives_root, map_data.flag_vaults, tile_size)
+	_build_team_bases(structures_root, objectives_root, map_data.team_bases, tile_size)
+	_build_spawn_bays(objectives_root, map_data.spawn_bays, tile_size)
+	_build_turrets(structures_root, map_data.turrets, tile_size)
+
+	return map_root
+
+
+func clear_map() -> void:
+	if map_root != null and is_instance_valid(map_root):
+		remove_child(map_root)
+		map_root.queue_free()
+	map_root = null
+	current_map_data = null
+	flags.clear()
+	structures.clear()
+	turrets.clear()
+	resupply_bays.clear()
+	capture_pads.clear()
+
+
+static func tile_to_world(tile: Vector2i, tile_size: float = 10.0, y: float = 0.0) -> Vector3:
+	return Vector3(
+		(float(tile.x) + 0.5) * tile_size,
+		y,
+		(float(tile.y) + 0.5) * tile_size
+	)
+
+
+func _build_tile(
+	tiles_root: Node3D,
+	structures_root: Node3D,
+	tile: Vector2i,
+	tile_type: String,
+	tile_size: float,
+	wall_overrides: Dictionary,
+	bridge_tile_set: Dictionary
+) -> void:
+	match tile_type:
+		"ground":
+			tiles_root.add_child(_create_ground_tile(tile, tile_size, COLOR_GROUND))
+		"base_floor_blue":
+			tiles_root.add_child(_create_ground_tile(tile, tile_size, COLOR_BASE_BLUE))
+		"base_floor_red":
+			tiles_root.add_child(_create_ground_tile(tile, tile_size, COLOR_BASE_RED))
+		"wall_solid":
+			tiles_root.add_child(_create_solid_wall_tile(tile, tile_size))
+		"wall_destructible":
+			tiles_root.add_child(_create_ground_tile(tile, tile_size, COLOR_GROUND))
+			var meta: Dictionary = wall_overrides.get(tile, {})
+			var wall_id: StringName = StringName(str(meta.get("id", "dwall_%d_%d" % [tile.x, tile.y])))
+			var wall_hp: int = int(meta.get("hp", DESTRUCTIBLE_WALL_DEFAULT_HP))
+			var wall: DestructibleStructure = _create_destructible_box(
+				wall_id,
+				&"wall_destructible",
+				DataTypes.TEAM_NEUTRAL,
+				wall_hp,
+				false,
+				tile_to_world(tile, tile_size, DESTRUCTIBLE_WALL_HEIGHT * 0.5),
+				Vector3(tile_size, DESTRUCTIBLE_WALL_HEIGHT, tile_size),
+				COLOR_WALL_DESTRUCTIBLE,
+				DataTypes.LAYER_WALLS_STRUCTURES
+			)
+			structures_root.add_child(wall)
+			structures[wall_id] = wall
+		"deep_water":
+			tiles_root.add_child(_create_deep_water_tile(tile, tile_size))
+		"bridge_destructible":
+			# Always place deep-water collider beneath bridge tiles so destroying the bridge exposes the gap.
+			tiles_root.add_child(_create_deep_water_tile(tile, tile_size))
+			if not bridge_tile_set.has(tile):
+				var fallback_id: StringName = StringName("bridge_%d_%d" % [tile.x, tile.y])
+				var span: DestructibleStructure = _create_destructible_box(
+					fallback_id,
+					&"bridge_destructible",
+					DataTypes.TEAM_NEUTRAL,
+					350,
+					false,
+					tile_to_world(tile, tile_size, -BRIDGE_DECK_HEIGHT * 0.5),
+					Vector3(tile_size, BRIDGE_DECK_HEIGHT, tile_size),
+					COLOR_BRIDGE,
+					DataTypes.LAYER_TERRAIN_GROUND
+				)
+				span.set_collision_layer_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+				structures_root.add_child(span)
+				structures[fallback_id] = span
+		_:
+			tiles_root.add_child(_create_ground_tile(tile, tile_size, COLOR_GROUND))
+
+
+func _build_bridges(structures_root: Node3D, bridges_data: Array, tile_size: float) -> void:
+	for entry: Variant in bridges_data:
+		if not (entry is Dictionary):
+			continue
+		var d: Dictionary = entry as Dictionary
+		var bridge_id: StringName = StringName(str(d.get("id", "bridge")))
+		var bridge_hp: int = int(d.get("hp", 350))
+		var is_repairable: bool = bool(d.get("repairable", false))
+		var raw_tiles: Variant = d.get("tiles", [])
+		if not (raw_tiles is Array) or (raw_tiles as Array).is_empty():
+			continue
+
+		var bridge := DestructibleStructure.new()
+		bridge.name = str(bridge_id)
+		bridge.configure(bridge_id, &"bridge_destructible", DataTypes.TEAM_NEUTRAL, bridge_hp, is_repairable)
+		bridge.collision_layer = 0
+		bridge.set_collision_layer_value(DataTypes.LAYER_TERRAIN_GROUND, true)
+		bridge.set_collision_layer_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+		bridge.collision_mask = 0
+
+		var visual_root := Node3D.new()
+		visual_root.name = "VisualRoot"
+		bridge.add_child(visual_root)
+
+		var mat := _make_material(COLOR_BRIDGE)
+		for raw_coord: Variant in (raw_tiles as Array):
+			var coord: Vector2i = _parse_tile_coord(raw_coord)
+			var local_pos: Vector3 = tile_to_world(coord, tile_size, -BRIDGE_DECK_HEIGHT * 0.5)
+
+			var col := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(tile_size, BRIDGE_DECK_HEIGHT, tile_size)
+			col.shape = box
+			col.position = local_pos
+			bridge.add_child(col)
+
+			var csg := CSGBox3D.new()
+			csg.size = Vector3(tile_size, BRIDGE_DECK_HEIGHT, tile_size)
+			csg.position = local_pos
+			csg.use_collision = false
+			csg.material = mat
+			visual_root.add_child(csg)
+
+		structures_root.add_child(bridge)
+		structures[bridge_id] = bridge
+
+
+func _build_flag_vaults(
+	structures_root: Node3D,
+	objectives_root: Node3D,
+	vaults_data: Array,
+	tile_size: float
+) -> void:
+	for entry: Variant in vaults_data:
+		if not (entry is Dictionary):
+			continue
+		var d: Dictionary = entry as Dictionary
+		var team_id: int = int(d.get("team_id", DataTypes.TEAM_BLUE))
+		var flag_tile: Vector2i = _parse_tile_coord(d.get("tile", [0, 0]))
+		var door_tile: Vector2i = _parse_tile_coord(d.get("vault_door_tile", [0, 0]))
+		var door_hp: int = int(d.get("vault_door_hp", 300))
+
+		var door_id: StringName = StringName("vault_door_team_%d" % team_id)
+		var door: DestructibleStructure = _create_destructible_box(
+			door_id,
+			&"vault_door",
+			team_id,
+			door_hp,
+			false,
+			tile_to_world(door_tile, tile_size, DESTRUCTIBLE_WALL_HEIGHT * 0.5),
+			Vector3(tile_size, DESTRUCTIBLE_WALL_HEIGHT, tile_size),
+			COLOR_VAULT_DOOR,
+			DataTypes.LAYER_WALLS_STRUCTURES
+		)
+		structures_root.add_child(door)
+		structures[door_id] = door
+
+		var flag := FlagController.new()
+		flag.name = "Flag_Team_%d" % team_id
+		var flag_pos: Vector3 = tile_to_world(flag_tile, tile_size, 0.0)
+		flag.configure(team_id, flag_pos, door)
+
+		var flag_visual_root := Node3D.new()
+		flag_visual_root.name = "VisualRoot"
+		var pole := CSGBox3D.new()
+		pole.size = Vector3(0.4, 4.0, 0.4)
+		pole.position = Vector3(0.0, 2.0, 0.0)
+		pole.use_collision = false
+		pole.material = _make_material(COLOR_BASE_BLUE if team_id == DataTypes.TEAM_BLUE else COLOR_BASE_RED)
+		flag_visual_root.add_child(pole)
+		flag.add_child(flag_visual_root)
+
+		objectives_root.add_child(flag)
+		flags[team_id] = flag
+
+
+func _build_team_bases(
+	structures_root: Node3D,
+	objectives_root: Node3D,
+	bases_data: Array,
+	tile_size: float
+) -> void:
+	for entry: Variant in bases_data:
+		if not (entry is Dictionary):
+			continue
+		var d: Dictionary = entry as Dictionary
+		var team_id: int = int(d.get("team_id", DataTypes.TEAM_BLUE))
+		var core_tile: Vector2i = _parse_tile_coord(d.get("command_core_tile", [0, 0]))
+		var cap_tile: Vector2i = _parse_tile_coord(d.get("capture_pad_tile", [0, 0]))
+
+		var core_id: StringName = StringName("command_core_team_%d" % team_id)
+		var core: DestructibleStructure = _create_destructible_box(
+			core_id,
+			&"command_core",
+			team_id,
+			COMMAND_CORE_DEFAULT_HP,
+			false,
+			tile_to_world(core_tile, tile_size, 3.0),
+			Vector3(tile_size * 0.8, 6.0, tile_size * 0.8),
+			COLOR_COMMAND_CORE,
+			DataTypes.LAYER_WALLS_STRUCTURES
+		)
+		structures_root.add_child(core)
+		structures[core_id] = core
+
+		var pad := Area3D.new()
+		pad.name = "CapturePad_Team_%d" % team_id
+		pad.position = tile_to_world(cap_tile, tile_size, 0.0)
+		pad.collision_layer = 0
+		pad.set_collision_layer_value(DataTypes.LAYER_TRIGGERS, true)
+		pad.collision_mask = 0
+		pad.set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
+		pad.monitoring = true
+		pad.monitorable = true
+
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(tile_size * 0.8, 3.0, tile_size * 0.8)
+		col.shape = box
+		col.position = Vector3(0.0, 1.5, 0.0)
+		pad.add_child(col)
+
+		var visual_root := Node3D.new()
+		visual_root.name = "VisualRoot"
+		var csg := CSGBox3D.new()
+		csg.size = Vector3(tile_size * 0.8, 0.2, tile_size * 0.8)
+		csg.position = Vector3(0.0, 0.1, 0.0)
+		csg.use_collision = false
+		csg.material = _make_material(COLOR_CAPTURE_PAD)
+		visual_root.add_child(csg)
+		pad.add_child(visual_root)
+
+		pad.body_entered.connect(_on_capture_pad_body_entered.bind(team_id))
+		objectives_root.add_child(pad)
+		capture_pads[team_id] = pad
+
+
+func _build_spawn_bays(objectives_root: Node3D, bays_data: Array, tile_size: float) -> void:
+	for entry: Variant in bays_data:
+		if not (entry is Dictionary):
+			continue
+		var d: Dictionary = entry as Dictionary
+		var team_id: int = int(d.get("team_id", DataTypes.TEAM_BLUE))
+		var bay_tile: Vector2i = _parse_tile_coord(d.get("tile", [0, 0]))
+		var exit_deg: float = float(d.get("exit_facing_deg", 90.0))
+
+		var bay := ResupplyBay.new()
+		bay.name = "ResupplyBay_Team_%d" % team_id
+		bay.position = tile_to_world(bay_tile, tile_size, 0.0)
+		bay.configure(team_id, exit_deg)
+
+		var visual_root := Node3D.new()
+		visual_root.name = "VisualRoot"
+		var csg := CSGBox3D.new()
+		csg.size = Vector3(6.0, 0.25, 6.0)
+		csg.position = Vector3(0.0, 0.125, 0.0)
+		csg.use_collision = false
+		csg.material = _make_material(COLOR_BAY)
+		visual_root.add_child(csg)
+		bay.add_child(visual_root)
+
+		objectives_root.add_child(bay)
+		resupply_bays.append(bay)
+
+
+func _build_turrets(structures_root: Node3D, turrets_data: Array, tile_size: float) -> void:
+	for entry: Variant in turrets_data:
+		if not (entry is Dictionary):
+			continue
+		var d: Dictionary = entry as Dictionary
+		var turret_id: StringName = StringName(str(d.get("id", "turret")))
+		var team_id: int = int(d.get("team_id", DataTypes.TEAM_NEUTRAL))
+		var tile: Vector2i = _parse_tile_coord(d.get("tile", [0, 0]))
+		var turret_type: StringName = StringName(str(d.get("turret_type", "dual")))
+		var hp: int = int(d.get("hp", 140))
+		var range_m: float = float(d.get("range_m", 42.0))
+
+		var turret := BaseTurret.new()
+		turret.name = str(turret_id)
+		turret.position = tile_to_world(tile, tile_size, 0.0)
+		turret.configure_turret(turret_id, team_id, turret_type, hp, range_m)
+		turret.collision_layer = 0
+		turret.set_collision_layer_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+		turret.collision_mask = 0
+
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(3.0, 3.0, 3.0)
+		col.shape = box
+		col.position = Vector3(0.0, 1.5, 0.0)
+		turret.add_child(col)
+
+		var pivot := Node3D.new()
+		pivot.name = "TurretPivot"
+		pivot.position = Vector3(0.0, 2.2, 0.0)
+		turret.add_child(pivot)
+
+		var visual_root := Node3D.new()
+		visual_root.name = "VisualRoot"
+		var base_csg := CSGBox3D.new()
+		base_csg.size = Vector3(3.0, 2.5, 3.0)
+		base_csg.position = Vector3(0.0, 1.25, 0.0)
+		base_csg.use_collision = false
+		base_csg.material = _make_material(COLOR_TURRET)
+		visual_root.add_child(base_csg)
+		turret.add_child(visual_root)
+
+		structures_root.add_child(turret)
+		structures[turret_id] = turret
+		turrets.append(turret)
+
+
+func _on_capture_pad_body_entered(body: Node3D, pad_team_id: int) -> void:
+	if body == null:
+		return
+	var enemy_team: int = DataTypes.TEAM_RED if pad_team_id == DataTypes.TEAM_BLUE else DataTypes.TEAM_BLUE
+	var enemy_flag: Variant = flags.get(enemy_team, null)
+	if enemy_flag is FlagController:
+		(enemy_flag as FlagController).try_score(body)
+
+
+func _create_ground_tile(tile: Vector2i, tile_size: float, color: Color) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "Ground_%d_%d" % [tile.x, tile.y]
+	body.position = tile_to_world(tile, tile_size, -GROUND_SLAB_HEIGHT * 0.5)
+	body.collision_layer = 0
+	body.set_collision_layer_value(DataTypes.LAYER_TERRAIN_GROUND, true)
+	body.collision_mask = 0
+
+	var size := Vector3(tile_size, GROUND_SLAB_HEIGHT, tile_size)
+	_attach_box_collider_and_visual(body, size, color)
+	return body
+
+
+func _create_solid_wall_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "WallSolid_%d_%d" % [tile.x, tile.y]
+	body.position = tile_to_world(tile, tile_size, SOLID_WALL_HEIGHT * 0.5)
+	body.collision_layer = 0
+	body.set_collision_layer_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+	body.collision_mask = 0
+
+	var size := Vector3(tile_size, SOLID_WALL_HEIGHT, tile_size)
+	_attach_box_collider_and_visual(body, size, COLOR_WALL_SOLID)
+	return body
+
+
+func _create_deep_water_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "DeepWater_%d_%d" % [tile.x, tile.y]
+	body.position = tile_to_world(tile, tile_size, WATER_SURFACE_Y)
+	body.collision_layer = 0
+	body.set_collision_layer_value(DataTypes.LAYER_WATER_SURFACE, true)
+	body.collision_mask = 0
+	body.set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
+
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(tile_size, 3.0, tile_size)
+	col.shape = box
+	col.position = Vector3(0.0, 1.5, 0.0)
+	body.add_child(col)
+
+	var visual_root := Node3D.new()
+	visual_root.name = "VisualRoot"
+	var csg := CSGBox3D.new()
+	csg.size = Vector3(tile_size, 0.4, tile_size)
+	csg.use_collision = false
+	csg.material = _make_material(COLOR_DEEP_WATER)
+	visual_root.add_child(csg)
+	body.add_child(visual_root)
+
+	return body
+
+
+func _create_destructible_box(
+	p_id: StringName,
+	p_type: StringName,
+	p_team_id: int,
+	p_hp: int,
+	p_repairable: bool,
+	world_pos: Vector3,
+	size: Vector3,
+	color: Color,
+	layer_bit: int
+) -> DestructibleStructure:
+	var node := DestructibleStructure.new()
+	node.name = str(p_id)
+	node.position = world_pos
+	node.configure(p_id, p_type, p_team_id, p_hp, p_repairable)
+	node.collision_layer = 0
+	node.set_collision_layer_value(layer_bit, true)
+	node.collision_mask = 0
+	_attach_box_collider_and_visual(node, size, color)
+	return node
+
+
+func _attach_box_collider_and_visual(parent: Node3D, size: Vector3, color: Color) -> void:
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	col.shape = box
+	parent.add_child(col)
+
+	var visual_root := Node3D.new()
+	visual_root.name = "VisualRoot"
+	var csg := CSGBox3D.new()
+	csg.size = size
+	csg.use_collision = false
+	csg.material = _make_material(color)
+	visual_root.add_child(csg)
+	parent.add_child(visual_root)
+
+
+func _make_material(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	return mat
+
+
+func _index_destructible_walls(walls_data: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for entry: Variant in walls_data:
+		if entry is Dictionary:
+			var d: Dictionary = entry as Dictionary
+			var coord: Vector2i = _parse_tile_coord(d.get("tile", [0, 0]))
+			out[coord] = d
+	return out
+
+
+func _index_bridge_tiles(bridges_data: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for entry: Variant in bridges_data:
+		if entry is Dictionary:
+			var d: Dictionary = entry as Dictionary
+			var raw_tiles: Variant = d.get("tiles", [])
+			if raw_tiles is Array:
+				for raw_coord: Variant in (raw_tiles as Array):
+					out[_parse_tile_coord(raw_coord)] = true
+	return out
+
+
+func _parse_tile_coord(raw: Variant) -> Vector2i:
+	if raw is Array and (raw as Array).size() >= 2:
+		var arr: Array = raw as Array
+		return Vector2i(int(arr[0]), int(arr[1]))
+	return Vector2i.ZERO
+
+
+func _get_data_registry() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/DataRegistry")
