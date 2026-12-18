@@ -90,7 +90,7 @@ func _apply_movement(delta: float, move_input: Vector2, aim_dir: Vector3) -> voi
 	if wish_dir.length() > 1.0:
 		wish_dir = wish_dir.normalized()
 
-	var target_horiz: Vector3 = wish_dir * max_speed
+	var target_horiz: Vector3 = wish_dir * max_speed + Vector3(wind_drift_vector.x, 0.0, wind_drift_vector.z)
 	var horiz := Vector3(velocity.x, 0.0, velocity.z)
 	horiz = horiz.move_toward(target_horiz, accel_rate * delta)
 	velocity.x = horiz.x

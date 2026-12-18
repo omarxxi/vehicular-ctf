@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-18 — Milestone 3: Living Battlefield
+
+### Added
+- **Enemy Infantry Subsystem (`src/infantry/infantry_unit.gd`, `data/infantry.json`):**
+  - Data-driven `InfantryUnit` supporting 5 clean-room archetypes (`rifleman`, `heavy`, `at_trooper`, `aa_trooper`, `defensive`) with decoupled `VisualRoot` placeholders, Fog of War compliance, flat-plane (`y = 1.2m`) projectiles for ground combat, and short-range homing AA for `aa_trooper`.
+- **1-HP Driver / Pilot Bailout (`src/infantry/driver_unit.gd`, `src/vehicles/vehicle_base.gd`, `src/vehicles/vehicle_input.gd`, `src/main.gd`):**
+  - Locked ADR-001 bailout contract: press `X` / Gamepad Y (`p1_bailout` / `p2_bailout`) to eject a `1 HP` `DriverUnit` (`can_capture_nodes = true`, `can_enter_bay = true`, `can_carry_flag = false`) armed with a vehicle-specific sidearm.
+  - Explicitly rejected by `FlagController` (Jeep-only flag rule preserved); any hit or deep water kills the 1-HP driver immediately and triggers the Skull & Laugh loss overlay.
+- **Destructible Rubble / Debris (`src/maps/destructible_structure.gd`):**
+  - Destroyed walls, Flag Buildings, and turrets spawn low-profile, non-blocking `RubbleMound` `Area3D` soft cover (`0.75x` ground speed trim, zero solid collision so corridors and flag routes can never soft-lock).
+- **Night Mode, Toggleable Headlights & Lightweight Weather (`src/maps/weather_manager.gd`, `src/vehicles/vehicle_base.gd`, `src/ui/map_setup_menu.gd`, `data/audio_manifest.json`):**
+  - Added forward `SpotLight3D` headlights to every vehicle toggled with `L` / `K` / Left-Stick (`toggle_headlights`), extending forward Night vision when ON and keeping units stealthier when OFF.
+  - Added `CLEAR`, `RAIN`, and `WINDY` weather presets selectable in Match Setup with strict quality-tier fairness invariance (`-12%` vision in `RAIN` and gentle Helicopter wind drift in `WINDY` identical across `Low`/`Medium`/`High`, while camera-local `GPUParticles3D` scale `0 / 200 / 450` drops).
+- **Handcrafted Desert Map (`data/maps/map_02_canyon_run.json`, `src/maps/map_builder.gd`, `src/autoload/data_types.gd`):**
+  - Added `Canyon Run` (`map_02_canyon_run`) desert canyon map with sandstone flanking lanes, ASV shortcut walls, `shallow_water` fords, `deep_water` oasis pockets, Tier-1 Radar + 2 Firing Towers, 6 Tier-2 base defense turrets, 8 perimeter infantry units, and warm desert distance fog.
+- **Headless Integration Tests (`tests/integration/test_m3_living_battlefield.gd`):** Added 5 deterministic integration tests wired into `tests/run_tests.gd`.
+
 ## [0.2.6.5] - 2026-12-18 — Tier-2 AP/Homing AA, Two Water Types, Flat Combat Plane & 1:1 Timer
 
 ### Fixed & Improved

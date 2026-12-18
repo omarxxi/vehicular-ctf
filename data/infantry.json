@@ -1,0 +1,73 @@
+{
+  "rifleman": {
+    "display_name": "Rifleman",
+    "hp": 45,
+    "speed": 6.8,
+    "range_m": 34.0,
+    "vision_radius": 26.0,
+    "fire_rate_per_sec": 2.2,
+    "damage_per_shot": 14.0,
+    "projectile_speed": 66.0,
+    "weapon_class": "light_mg",
+    "target_domain": "ground",
+    "homing": false,
+    "color": [0.35, 0.72, 0.42]
+  },
+  "heavy": {
+    "display_name": "Heavy Gunner",
+    "hp": 95,
+    "speed": 5.2,
+    "range_m": 38.0,
+    "vision_radius": 26.0,
+    "fire_rate_per_sec": 3.4,
+    "damage_per_shot": 18.0,
+    "projectile_speed": 68.0,
+    "weapon_class": "autocannon",
+    "target_domain": "ground",
+    "homing": false,
+    "color": [0.78, 0.56, 0.24]
+  },
+  "at_trooper": {
+    "display_name": "Anti-Tank Trooper",
+    "hp": 65,
+    "speed": 5.6,
+    "range_m": 44.0,
+    "vision_radius": 28.0,
+    "fire_rate_per_sec": 0.75,
+    "damage_per_shot": 115.0,
+    "projectile_speed": 60.0,
+    "weapon_class": "turret_ap",
+    "target_domain": "ground",
+    "homing": false,
+    "color": [0.85, 0.34, 0.22]
+  },
+  "aa_trooper": {
+    "display_name": "Anti-Air Trooper",
+    "hp": 60,
+    "speed": 5.8,
+    "range_m": 50.0,
+    "vision_radius": 32.0,
+    "fire_rate_per_sec": 0.9,
+    "damage_per_shot": 52.0,
+    "projectile_speed": 84.0,
+    "weapon_class": "turret_aa_missile",
+    "target_domain": "air",
+    "homing": true,
+    "homing_turn_rate_deg": 170.0,
+    "color": [0.32, 0.62, 0.92]
+  },
+  "defensive": {
+    "display_name": "Perimeter Guard",
+    "hp": 80,
+    "speed": 4.5,
+    "range_m": 40.0,
+    "vision_radius": 30.0,
+    "fire_rate_per_sec": 2.0,
+    "damage_per_shot": 24.0,
+    "projectile_speed": 70.0,
+    "weapon_class": "autocannon",
+    "target_domain": "both",
+    "homing": false,
+    "color": [0.64, 0.68, 0.74]
+  }
+}

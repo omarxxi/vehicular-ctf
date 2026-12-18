@@ -25,6 +25,8 @@ const PLAYER_ACTIONS: Array[StringName] = [
 	&"vehicle_swap_prev",
 	&"camera_zoom_in",
 	&"camera_zoom_out",
+	&"bailout",
+	&"toggle_headlights",
 ]
 
 const SHARED_ACTIONS: Array[StringName] = [
@@ -390,6 +392,14 @@ static func _build_default_binding_map() -> Dictionary:
 			_key(KEY_MINUS),
 			_joy_btn(0, JOY_BUTTON_DPAD_DOWN),
 		],
+		&"p1_bailout": [
+			_key(KEY_X),
+			_joy_btn(0, JOY_BUTTON_Y),
+		],
+		&"p1_toggle_headlights": [
+			_key(KEY_L),
+			_joy_btn(0, JOY_BUTTON_LEFT_STICK),
+		],
 		# Player 2: Shared KB (Arrows + Num7/9 or [/] + Enter/R-Shift) + Gamepad Device 1 STRICTLY (NEVER Device 0)
 		&"p2_move_forward": [
 			_key(KEY_UP),
@@ -452,6 +462,14 @@ static func _build_default_binding_map() -> Dictionary:
 		&"p2_camera_zoom_out": [
 			_key(KEY_PAGEDOWN),
 			_joy_btn(1, JOY_BUTTON_DPAD_DOWN),
+		],
+		&"p2_bailout": [
+			_key(KEY_DELETE),
+			_joy_btn(1, JOY_BUTTON_Y),
+		],
+		&"p2_toggle_headlights": [
+			_key(KEY_K),
+			_joy_btn(1, JOY_BUTTON_LEFT_STICK),
 		],
 		# Shared match/UI actions
 		&"pause": [

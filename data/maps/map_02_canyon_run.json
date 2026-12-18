@@ -1,0 +1,490 @@
+{
+  "map_id": "map_02_canyon_run",
+  "display_name": "Canyon Run",
+  "biome": "desert",
+  "time_of_day": "day",
+  "tile_size_m": 10.0,
+  "grid_width": 48,
+  "grid_height": 32,
+  "tile_legend": {
+    ".": "ground",
+    "#": "wall_solid",
+    "D": "wall_destructible",
+    "~": "deep_water",
+    "s": "shallow_water",
+    "B": "bridge_destructible",
+    "0": "base_floor_blue",
+    "1": "base_floor_red"
+  },
+  "grid": [
+    "################################################",
+    "#..........####..................####..........#",
+    "#...........##....................##...........#",
+    "#.....................~~~~.....................#",
+    "#..............###....~~~~....###..............#",
+    "#00000000......#D#....ssss....#D#..............#",
+    "#00000000#.....###....ssss....###..............#",
+    "#0####000#............BBBB.............11111111#",
+    "#0#000000D............BBBB............#11111111#",
+    "#0####000D............~~~~............#11111111#",
+    "#00000000#.....##.....~~~~.......##....11111111#",
+    "#00000000#.....#D.....ssss.......D#....11111111#",
+    "#00000000.............ssss.............11111111#",
+    "#00000000#............~~~~............#11111111#",
+    "#00000000#....####....~~~~.....####...#11111111#",
+    "#00000000D....#DD#....ssss.....#DD#...D11111111#",
+    "#00000000D....#DD#....ssss.....#DD#...D11111111#",
+    "#00000000#....####....~~~~.....####...#11111111#",
+    "#00000000#............~~~~............#11111111#",
+    "#00000000.............ssss.............11111111#",
+    "#00000000......#D.....ssss......D#....#11111111#",
+    "#00000000#.....##.....~~~~......##....#11111111#",
+    "#00000000#............~~~~............D111####1#",
+    "#00000000#............BBBB............D111111#1#",
+    "#00000000.............BBBB............#111####1#",
+    "#..............###....ssss.....###....#11111111#",
+    "#..............#D#....ssss.....#D#.....11111111#",
+    "#..............###....~~~~....###..............#",
+    "#.....................~~~~.....................#",
+    "#...........##....................##...........#",
+    "#..........####..................####..........#",
+    "################################################"
+  ],
+  "team_bases": [
+    {
+      "team_id": 0,
+      "center_tile": [
+        4,
+        15
+      ],
+      "capture_pad_tile": [
+        5,
+        15
+      ],
+      "command_core_tile": [
+        2,
+        15
+      ]
+    },
+    {
+      "team_id": 1,
+      "center_tile": [
+        43,
+        16
+      ],
+      "capture_pad_tile": [
+        42,
+        16
+      ],
+      "command_core_tile": [
+        45,
+        16
+      ]
+    }
+  ],
+  "flag_vaults": [
+    {
+      "team_id": 0,
+      "tile": [
+        3,
+        8
+      ],
+      "vault_door_tile": [
+        5,
+        8
+      ],
+      "vault_door_hp": 1200
+    },
+    {
+      "team_id": 1,
+      "tile": [
+        44,
+        23
+      ],
+      "vault_door_tile": [
+        42,
+        23
+      ],
+      "vault_door_hp": 1200
+    }
+  ],
+  "spawn_bays": [
+    {
+      "team_id": 0,
+      "tile": [
+        4,
+        20
+      ],
+      "exit_facing_deg": 90.0
+    },
+    {
+      "team_id": 1,
+      "tile": [
+        43,
+        11
+      ],
+      "exit_facing_deg": 270.0
+    }
+  ],
+  "destructible_walls": [
+    {
+      "id": "blue_gate_n",
+      "tile": [
+        9,
+        8
+      ],
+      "hp": 200
+    },
+    {
+      "id": "blue_gate_s",
+      "tile": [
+        9,
+        15
+      ],
+      "hp": 200
+    },
+    {
+      "id": "canyon_shortcut_nw",
+      "tile": [
+        16,
+        5
+      ],
+      "hp": 250
+    },
+    {
+      "id": "canyon_shortcut_sw",
+      "tile": [
+        16,
+        26
+      ],
+      "hp": 250
+    },
+    {
+      "id": "canyon_shortcut_ne",
+      "tile": [
+        31,
+        5
+      ],
+      "hp": 250
+    },
+    {
+      "id": "canyon_shortcut_se",
+      "tile": [
+        31,
+        26
+      ],
+      "hp": 250
+    },
+    {
+      "id": "red_gate_n",
+      "tile": [
+        37,
+        15
+      ],
+      "hp": 200
+    },
+    {
+      "id": "red_gate_s",
+      "tile": [
+        37,
+        23
+      ],
+      "hp": 200
+    }
+  ],
+  "destructible_bridges": [
+    {
+      "id": "canyon_bridge_north",
+      "tiles": [
+        [
+          22,
+          7
+        ],
+        [
+          23,
+          7
+        ],
+        [
+          24,
+          7
+        ],
+        [
+          25,
+          7
+        ],
+        [
+          22,
+          8
+        ],
+        [
+          23,
+          8
+        ],
+        [
+          24,
+          8
+        ],
+        [
+          25,
+          8
+        ]
+      ],
+      "hp": 350,
+      "repairable": false
+    },
+    {
+      "id": "canyon_bridge_south",
+      "tiles": [
+        [
+          22,
+          23
+        ],
+        [
+          23,
+          23
+        ],
+        [
+          24,
+          23
+        ],
+        [
+          25,
+          23
+        ],
+        [
+          22,
+          24
+        ],
+        [
+          23,
+          24
+        ],
+        [
+          24,
+          24
+        ],
+        [
+          25,
+          24
+        ]
+      ],
+      "hp": 350,
+      "repairable": false
+    }
+  ],
+  "turrets": [
+    {
+      "id": "blue_turret_mg",
+      "team_id": 0,
+      "tile": [
+        8,
+        12
+      ],
+      "turret_type": "anti_ground",
+      "hp": 1000,
+      "range_m": 68.0
+    },
+    {
+      "id": "blue_turret_aa",
+      "team_id": 0,
+      "tile": [
+        7,
+        7
+      ],
+      "turret_type": "anti_air",
+      "hp": 1000,
+      "range_m": 74.0
+    },
+    {
+      "id": "blue_turret_dual",
+      "team_id": 0,
+      "tile": [
+        8,
+        19
+      ],
+      "turret_type": "dual",
+      "hp": 1000,
+      "range_m": 70.0
+    },
+    {
+      "id": "red_turret_mg",
+      "team_id": 1,
+      "tile": [
+        39,
+        19
+      ],
+      "turret_type": "anti_ground",
+      "hp": 1000,
+      "range_m": 68.0
+    },
+    {
+      "id": "red_turret_aa",
+      "team_id": 1,
+      "tile": [
+        40,
+        24
+      ],
+      "turret_type": "anti_air",
+      "hp": 1000,
+      "range_m": 74.0
+    },
+    {
+      "id": "red_turret_dual",
+      "team_id": 1,
+      "tile": [
+        39,
+        12
+      ],
+      "turret_type": "dual",
+      "hp": 1000,
+      "range_m": 70.0
+    }
+  ],
+  "deep_water_channels": [
+    {
+      "id": "north_oasis",
+      "nav_lanes": [
+        [
+          22,
+          3
+        ],
+        [
+          24,
+          3
+        ],
+        [
+          25,
+          3
+        ]
+      ],
+      "min_depth_m": 10.0
+    },
+    {
+      "id": "south_oasis",
+      "nav_lanes": [
+        [
+          22,
+          28
+        ],
+        [
+          24,
+          28
+        ],
+        [
+          25,
+          28
+        ]
+      ],
+      "min_depth_m": 10.0
+    }
+  ],
+  "neutral_nodes": [
+    {
+      "id": "radar_center",
+      "node_type": "radar",
+      "display_name": "CANYON RADAR",
+      "tile": [
+        24,
+        16
+      ],
+      "capture_radius_m": 9.0,
+      "capture_duration_sec": 25.0,
+      "vision_radius_m": 48.0,
+      "fire_range_m": 0.0
+    },
+    {
+      "id": "tower_north",
+      "node_type": "firing_tower",
+      "display_name": "NORTH CANYON TOWER",
+      "tile": [
+        18,
+        8
+      ],
+      "capture_radius_m": 9.0,
+      "capture_duration_sec": 25.0,
+      "vision_radius_m": 30.0,
+      "fire_range_m": 60.0,
+      "hp": 800
+    },
+    {
+      "id": "tower_south",
+      "node_type": "firing_tower",
+      "display_name": "SOUTH CANYON TOWER",
+      "tile": [
+        29,
+        23
+      ],
+      "capture_radius_m": 9.0,
+      "capture_duration_sec": 25.0,
+      "vision_radius_m": 30.0,
+      "fire_range_m": 60.0,
+      "hp": 800
+    }
+  ],
+  "infantry_squads": [
+    {
+      "archetype": "defensive",
+      "team_id": 0,
+      "tile": [
+        10,
+        9
+      ]
+    },
+    {
+      "archetype": "at_trooper",
+      "team_id": 0,
+      "tile": [
+        12,
+        16
+      ]
+    },
+    {
+      "archetype": "aa_trooper",
+      "team_id": 0,
+      "tile": [
+        10,
+        22
+      ]
+    },
+    {
+      "archetype": "rifleman",
+      "team_id": 0,
+      "tile": [
+        14,
+        12
+      ]
+    },
+    {
+      "archetype": "defensive",
+      "team_id": 1,
+      "tile": [
+        37,
+        22
+      ]
+    },
+    {
+      "archetype": "at_trooper",
+      "team_id": 1,
+      "tile": [
+        35,
+        15
+      ]
+    },
+    {
+      "archetype": "aa_trooper",
+      "team_id": 1,
+      "tile": [
+        37,
+        9
+      ]
+    },
+    {
+      "archetype": "heavy",
+      "team_id": 1,
+      "tile": [
+        33,
+        19
+      ]
+    }
+  ]
+}

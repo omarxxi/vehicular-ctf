@@ -50,10 +50,16 @@ var secondary_cooldown_sec: float = 0.75
 var _primary_timer: float = 0.0
 var _secondary_timer: float = 0.0
 
+signal bailout_requested(vehicle: VehicleBase)
+
 var weapon_hardpoint: Marker3D = null
 var interaction_area: Area3D = null
+var headlight_spot: SpotLight3D = null
 var aim_camera: Camera3D = null
 var use_mouse_aim: bool = false
+var headlights_enabled: bool = false
+var rubble_speed_multiplier: float = 1.0
+var wind_drift_vector: Vector3 = Vector3.ZERO
 var _manual_aim_yaw: float = 0.0
 var _has_manual_aim: bool = false
 
@@ -126,6 +132,40 @@ func _physics_process(delta: float) -> void:
 		try_fire_primary()
 	elif wants_secondary and _secondary_timer <= 0.0:
 		try_fire_secondary()
+
+	if is_player_controlled:
+		var hl_act: StringName = VehicleInput.get_player_action_name(player_id, &"toggle_headlights")
+		if InputMap.has_action(hl_act) and Input.is_action_just_pressed(hl_act):
+			toggle_headlights()
+		var bail_act: StringName = VehicleInput.get_player_action_name(player_id, &"bailout")
+		if InputMap.has_action(bail_act) and Input.is_action_just_pressed(bail_act):
+			request_bailout()
+
+
+func set_headlights(enabled: bool) -> void:
+	headlights_enabled = enabled
+	if headlight_spot != null and is_instance_valid(headlight_spot):
+		headlight_spot.visible = headlights_enabled
+
+
+func toggle_headlights() -> bool:
+	set_headlights(not headlights_enabled)
+	return headlights_enabled
+
+
+func get_effective_vision_radius(weather_vision_mult: float = 1.0, is_night: bool = false) -> float:
+	var base: float = vision_radius * clampf(weather_vision_mult, 0.5, 1.5)
+	if is_night:
+		if headlights_enabled:
+			return base + 8.0
+		return base * 0.85
+	return base
+
+
+func request_bailout() -> void:
+	if is_destroyed or is_in_bay:
+		return
+	bailout_requested.emit(self)
 
 
 func try_fire_primary() -> bool:
@@ -287,7 +327,7 @@ func _apply_movement(delta: float, move_input: Vector2, _aim_dir: Vector3) -> vo
 		move_and_slide()
 		return
 
-	var max_speed: float = stats.speed if stats != null else 12.0
+	var max_speed: float = (stats.speed if stats != null else 12.0) * clampf(rubble_speed_multiplier, 0.35, 1.0)
 	var accel_rate: float = stats.accel if stats != null else 10.0
 	var turn_deg: float = stats.turn_rate if stats != null else 120.0
 
@@ -534,6 +574,22 @@ func _ensure_canonical_nodes() -> void:
 		area_col.shape = area_box
 		interaction_area.add_child(area_col)
 		add_child(interaction_area)
+
+	var existing_hl: Node = get_node_or_null("HeadlightSpot")
+	if existing_hl is SpotLight3D:
+		headlight_spot = existing_hl as SpotLight3D
+	else:
+		headlight_spot = SpotLight3D.new()
+		headlight_spot.name = "HeadlightSpot"
+		headlight_spot.position = Vector3(0.0, 0.85, -1.8)
+		headlight_spot.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
+		headlight_spot.light_color = Color(1.0, 0.96, 0.84, 1.0)
+		headlight_spot.light_energy = 3.2
+		headlight_spot.spot_range = 32.0
+		headlight_spot.spot_angle = 36.0
+		headlight_spot.shadow_enabled = false
+		headlight_spot.visible = headlights_enabled
+		add_child(headlight_spot)
 
 	if get_node_or_null("VisualRoot") == null:
 		var vr := Node3D.new()
