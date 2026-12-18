@@ -38,7 +38,7 @@ func _test_bridge_crossing_without_water_blocker() -> void:
 
 	var mb := MapBuilder.new()
 	tree.root.add_child(mb)
-	mb.build_map(&"map_01_coastal_bastion", false)
+	mb.build_map(&"map_01_coastal_bastion")
 
 	# Bridge tile (21, 9) in map_01_coastal_bastion is 'B' (bridge_destructible)
 	var bridge_tile := Vector2i(21, 9)
@@ -72,8 +72,8 @@ func _test_bridge_crossing_without_water_blocker() -> void:
 	_assert_true(not asv_blocked_by_water, "ASV crosses intact bridge without hitting LAYER_WATER_SURFACE blocker")
 
 	# Verify destroying the bridge in 1P mode re-enables the water blocker
-	mb._enable_water_blocker(bridge_tile)
 	if water_node != null:
+		mb._enable_water_blocker(water_node)
 		_assert_true(water_node.get_collision_layer_value(DataTypes.LAYER_WATER_SURFACE), "Destroyed bridge re-enables LAYER_WATER_SURFACE blocker")
 
 	for n: Node in [tank, asv, mb]:
@@ -204,9 +204,10 @@ func _test_tier1_and_tier2_towers_fire_at_ground_and_air() -> void:
 	# --- Tier 2 Base Defense Turrets (BaseTurret MG + AA) ---
 	var t2_aa := BaseTurret.new()
 	arena.add_child(t2_aa)
-	t2_aa.configure(DataTypes.TEAM_BLUE, &"aa_missile", Vector3(0.0, 0.0, 10.0), 1000, 74.0)
+	t2_aa.configure_turret(&"test_aa", DataTypes.TEAM_BLUE, BaseTurret.TURRET_ANTI_AIR, 1000, 74.0)
+	t2_aa.global_position = Vector3(0.0, 0.0, 10.0)
 	_assert_true(t2_aa.hp_max >= 1000, "Tier 2 AA BaseTurret has >= 1000 HP (got %d)" % t2_aa.hp_max)
-	_assert_true(t2_aa.fire_range_m >= 65.0, "Tier 2 AA BaseTurret has >= 65m range (got %.1fm)" % t2_aa.fire_range_m)
+	_assert_true(t2_aa.range_m >= 65.0, "Tier 2 AA BaseTurret has >= 65m range (got %.1fm)" % t2_aa.range_m)
 
 	t2_aa._fire_cooldown = 0.0
 	t2_aa.tick_turret(0.1, [enemy_heli])
@@ -214,7 +215,8 @@ func _test_tier1_and_tier2_towers_fire_at_ground_and_air() -> void:
 
 	var t2_mg := BaseTurret.new()
 	arena.add_child(t2_mg)
-	t2_mg.configure(DataTypes.TEAM_BLUE, &"mg_ground", Vector3(0.0, 0.0, -10.0), 1000, 68.0)
+	t2_mg.configure_turret(&"test_mg", DataTypes.TEAM_BLUE, BaseTurret.TURRET_ANTI_GROUND, 1000, 68.0)
+	t2_mg.global_position = Vector3(0.0, 0.0, -10.0)
 	var enemy_jeep := JeepController.new()
 	enemy_jeep.team_id = DataTypes.TEAM_RED
 	enemy_jeep.is_player_controlled = false

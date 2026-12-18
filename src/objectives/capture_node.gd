@@ -13,7 +13,7 @@ const NODE_TYPE_TOWER: StringName = &"firing_tower"
 
 const DEFAULT_CAPTURE_DURATION_SEC: float = 25.0
 const DEFAULT_RADAR_VISION_M: float = 48.0
-const DEFAULT_TOWER_VISION_M: float = 34.0
+const DEFAULT_TOWER_VISION_M: float = 30.0
 const DEFAULT_TOWER_FIRE_RANGE_M: float = 60.0
 const DEFAULT_TOWER_HP_MAX: int = 800
 

@@ -516,7 +516,7 @@
       ],
       "capture_radius_m": 9.0,
       "capture_duration_sec": 25.0,
-      "vision_radius_m": 34.0,
+      "vision_radius_m": 30.0,
       "fire_range_m": 60.0,
       "hp": 800
     },
@@ -530,7 +530,7 @@
       ],
       "capture_radius_m": 9.0,
       "capture_duration_sec": 25.0,
-      "vision_radius_m": 34.0,
+      "vision_radius_m": 30.0,
       "fire_range_m": 60.0,
       "hp": 800
     }
