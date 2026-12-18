@@ -174,6 +174,10 @@ func get_state_name(state: State = current_state) -> StringName:
 	return &"SELECT_VEHICLE"
 
 
+const ASSAULT_ROTATION: Array[StringName] = [&"tank", &"asv", &"helicopter"]
+var _spawn_rotation_index: int = 0
+
+
 func choose_recommended_vehicle() -> StringName:
 	# Priority 1: Defend home base if own flag is taken
 	if own_flag_state == DataTypes.FLAG_CARRIED:
@@ -184,8 +188,10 @@ func choose_recommended_vehicle() -> StringName:
 	# Priority 3: Once enemy vault is unlocked, ONLY Jeep can carry the flag
 	if enemy_vault_unlocked or enemy_flag_state == DataTypes.FLAG_DROPPED:
 		return &"jeep"
-	# Priority 4: Breach enemy vault door / defenses with Heavy Breacher ASV
-	return &"asv"
+	# Priority 4: Rotate assault/breach deployments across Tank, ASV, and Helicopter for tactical variety
+	var pick: StringName = ASSAULT_ROTATION[_spawn_rotation_index % ASSAULT_ROTATION.size()]
+	_spawn_rotation_index += 1
+	return pick
 
 
 func evaluate_state() -> State:

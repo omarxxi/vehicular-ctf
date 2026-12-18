@@ -223,9 +223,9 @@ static func get_damage_multiplier(weapon_class: StringName, target_armor: String
 				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_LIGHT:
 					return 1.0
 				DataTypes.ARMOR_MEDIUM:
-					return 0.35
+					return 0.55
 				DataTypes.ARMOR_HEAVY:
-					return 0.20
+					return 0.40
 		&"tank_cannon":
 			match target_armor:
 				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_LIGHT:
@@ -233,7 +233,7 @@ static func get_damage_multiplier(weapon_class: StringName, target_armor: String
 				DataTypes.ARMOR_MEDIUM:
 					return 1.0
 				DataTypes.ARMOR_HEAVY:
-					return 0.75
+					return 1.0
 		&"asv_mortar", &"breacher":
 			match target_armor:
 				DataTypes.ARMOR_FRAGILE:

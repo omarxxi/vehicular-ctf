@@ -42,14 +42,16 @@ func configure_turret(
 ) -> void:
 	turret_type = p_turret_type
 	var spec: Dictionary = _get_turret_spec(turret_type)
-	var eff_hp: int = p_hp if p_hp > 0 else int(spec.get("hp", 140))
+	var spec_hp: int = int(spec.get("hp", 1000))
+	var eff_hp: int = maxi(spec_hp, p_hp)
 	configure(p_turret_id, &"turret", p_team_id, eff_hp, false)
-	range_m = maxf(1.0, p_range_m if p_range_m > 0.0 else float(spec.get("range_m", 42.0)))
+	var spec_range: float = float(spec.get("range_m", 70.0))
+	range_m = maxf(spec_range, p_range_m)
 	fire_rate_per_sec = maxf(0.2, float(spec.get("fire_rate_per_sec", 2.2)))
-	damage_per_shot = maxf(1.0, float(spec.get("damage_per_shot", 18.0)))
-	projectile_speed = maxf(20.0, float(spec.get("projectile_speed", 68.0)))
+	damage_per_shot = maxf(1.0, float(spec.get("damage_per_shot", 48.0)))
+	projectile_speed = maxf(20.0, float(spec.get("projectile_speed", 74.0)))
 	weapon_class = StringName(str(spec.get("weapon_class", "autocannon")))
-	turn_speed_deg = maxf(30.0, float(spec.get("turn_speed_deg", 135.0)))
+	turn_speed_deg = maxf(30.0, float(spec.get("turn_speed_deg", 150.0)))
 	_update_detection_radius()
 
 

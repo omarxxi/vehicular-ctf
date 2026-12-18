@@ -69,9 +69,9 @@ func _test_vehicle_1000hp_vision_and_fuel_bounds() -> void:
 
 
 func _test_weapon_damage_matrix_math() -> void:
-	# Tank cannon (100 base) vs ASV (heavy, 0.75 mult, 50% armor) = 100 * 0.75 * 0.50 = 37.5
+	# Tank cannon (100 base) vs ASV (heavy, 1.00 mult, 50% armor) = 100 * 1.00 * 0.50 = 50.0
 	var dmg_asv: float = VehicleBase.compute_effective_damage(100.0, &"tank_cannon", DataTypes.ARMOR_HEAVY, 0.50)
-	_assert_true(is_equal_approx(dmg_asv, 37.5), "Tank cannon vs ASV (50% armor) == 37.5")
+	_assert_true(is_equal_approx(dmg_asv, 50.0), "Tank cannon vs ASV (50% armor) == 50.0")
 
 	# Tank cannon (100 base) vs Jeep (fragile, 1.25 mult, 5% armor) = 100 * 1.25 * 0.95 = 118.75
 	var dmg_jeep: float = VehicleBase.compute_effective_damage(100.0, &"tank_cannon", DataTypes.ARMOR_FRAGILE, 0.05)
