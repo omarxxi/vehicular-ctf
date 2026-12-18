@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.2.6.5"
+const APP_VERSION_TAG: String = "v0.3.0"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -21,17 +21,21 @@ const ZOOM_STEP_M: float = 3.0
 
 var map_builder: MapBuilder = null
 var lighting_manager: LightingManager = null
+var weather_manager: WeatherManager = null
 var match_controller: MatchController = null
 var split_screen_manager: SplitScreenManager = null
 var fog_of_war: FogOfWarManager = null
 var minimap: MinimapOverlay = null
 var announcer: AnnouncerService = null
 var bot_brain: BotBrain = null
+var _active_drivers: Dictionary = {}
 
 var _selected_map_id: StringName = DEFAULT_MAP_ID
 var _score_limit: int = DEFAULT_SCORE_LIMIT
 var _time_limit_sec: float = DEFAULT_TIME_LIMIT_SEC
 var _allow_base_annihilation: bool = true
+var _selected_time_of_day: StringName = &""
+var _selected_weather: StringName = WeatherManager.WEATHER_CLEAR
 
 var _is_split_screen: bool = false
 var _match_active: bool = false
@@ -158,6 +162,8 @@ func _on_video_quality_changed(quality_tier: String, ssr_enabled: bool) -> void:
 	_apply_boot_shadow_quality()
 	if lighting_manager != null and is_instance_valid(lighting_manager):
 		lighting_manager.apply_quality_tier(quality_tier, ssr_enabled)
+	if weather_manager != null and is_instance_valid(weather_manager):
+		weather_manager.apply_quality_tier(quality_tier)
 
 
 func _physics_process(delta: float) -> void:
@@ -231,10 +237,11 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 	lighting_manager.name = &"LightingManager"
 	world_3d.add_child(lighting_manager)
 	var existing_sun: DirectionalLight3D = world_3d.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	var tod: StringName = _selected_time_of_day if _selected_time_of_day != &"" else map_builder.current_map_data.time_of_day
 	lighting_manager.configure(
 		existing_sun,
 		bounds,
-		map_builder.current_map_data.time_of_day,
+		tod,
 		SettingsManager.get_quality_preset(),
 		SettingsManager.ssr_enabled
 	)
@@ -242,6 +249,16 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		map_builder.base_lights,
 		map_builder.beacon_lights,
 		map_builder.water_materials
+	)
+
+	weather_manager = WeatherManager.new()
+	weather_manager.name = &"WeatherManager"
+	world_3d.add_child(weather_manager)
+	weather_manager.configure(
+		_selected_weather,
+		SettingsManager.get_quality_preset(),
+		map_builder.current_map_data.biome,
+		lighting_manager
 	)
 
 	# 4. Configure SplitScreenManager (1P full 1080p+ vs 2P dual SubViewport)
@@ -254,6 +271,10 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		split_screen_manager.configure_split_screen(world_3d, null, null, false)
 	else:
 		split_screen_manager.configure_single_player(world_3d, null)
+
+	for cam_v: Variant in [split_screen_manager.get_camera(0), split_screen_manager.get_camera(1)]:
+		if cam_v is Camera3D and is_instance_valid(cam_v):
+			weather_manager.attach_camera_particles(cam_v as Camera3D)
 
 	# 5. Build shared AnnouncerService & MinimapOverlay
 	announcer = AnnouncerService.new()
@@ -443,6 +464,15 @@ func _spawn_vehicle_for_team(
 		var asv := vehicle as ASVController
 		asv.mine_deploy_requested.connect(_on_mine_deploy_requested)
 
+	if _active_drivers.has(team_id):
+		var old_drv: Variant = _active_drivers[team_id]
+		if old_drv is Node and is_instance_valid(old_drv):
+			(old_drv as Node).queue_free()
+		_active_drivers.erase(team_id)
+
+	if is_human:
+		vehicle.bailout_requested.connect(_on_vehicle_bailout_requested)
+
 	if is_human and split_screen_manager != null:
 		split_screen_manager.set_player_target(player_id, vehicle, true)
 		vehicle.aim_camera = split_screen_manager.get_camera(player_id)
@@ -451,6 +481,30 @@ func _spawn_vehicle_for_team(
 		bot_brain.set_active_vehicle(vehicle_id)
 
 	return vehicle
+
+
+func _on_vehicle_bailout_requested(vehicle: VehicleBase) -> void:
+	if vehicle == null or not is_instance_valid(vehicle) or vehicle.is_destroyed:
+		return
+	var team_id: int = vehicle.team_id
+	var player_id: int = vehicle.player_id
+	var spawn_pos: Vector3 = vehicle.global_position + Vector3(2.2, 0.2, 0.0)
+	spawn_pos.y = 0.8
+	var source_vid: StringName = vehicle.vehicle_id
+
+	vehicle.is_player_controlled = false
+	vehicle.external_move_input = Vector2.ZERO
+	vehicle.external_fire_primary = false
+	vehicle.external_fire_secondary = false
+
+	var driver := DriverUnit.new()
+	driver.name = "Driver_P%d" % player_id
+	driver.is_player_controlled = true
+	world_3d.add_child(driver)
+	driver.configure(player_id, team_id, source_vid, spawn_pos)
+	_active_drivers[team_id] = driver
+	if split_screen_manager != null:
+		split_screen_manager.set_player_target(player_id, driver, true)
 
 
 func _instantiate_vehicle(vehicle_id: StringName) -> VehicleBase:
@@ -634,20 +688,38 @@ func _tick_fog_of_war() -> void:
 		return
 	fog_of_war.clear_sources()
 
-	var all_vehicles: Array = []
+	var weather_mult: float = weather_manager.get_vision_radius_multiplier() if weather_manager != null else 1.0
+	var is_night: bool = (lighting_manager != null and lighting_manager.current_time_of_day == LightingManager.PRESET_NIGHT)
+	var wind_drift: Vector3 = weather_manager.get_helicopter_wind_drift() if weather_manager != null else Vector3.ZERO
+
+	var all_units: Array = []
 	for tid: Variant in _active_vehicles.keys():
 		var v: VehicleBase = get_active_vehicle(int(tid))
 		if v != null and not v.is_destroyed:
-			all_vehicles.append(v)
-			fog_of_war.add_vision_source(v.team_id, v.global_position, v.vision_radius)
+			if v.domain == DataTypes.DOMAIN_AIR:
+				v.wind_drift_vector = wind_drift
+			all_units.append(v)
+			fog_of_war.add_vision_source(v.team_id, v.global_position, v.get_effective_vision_radius(weather_mult, is_night))
+
+	for tid: Variant in _active_drivers.keys():
+		var drv: DriverUnit = _active_drivers[tid] as DriverUnit
+		if drv != null and is_instance_valid(drv) and not drv.is_destroyed:
+			all_units.append(drv)
+			fog_of_war.add_vision_source(drv.team_id, drv.global_position, drv.vision_radius * weather_mult)
+
+	for inf: InfantryUnit in map_builder.infantry_units:
+		if is_instance_valid(inf) and not inf.is_destroyed:
+			all_units.append(inf)
+			if inf.team_id != DataTypes.TEAM_NEUTRAL:
+				fog_of_war.add_vision_source(inf.team_id, inf.global_position, inf.vision_radius * weather_mult)
 
 	for turret: BaseTurret in map_builder.turrets:
 		if is_instance_valid(turret) and not turret.is_destroyed:
-			fog_of_war.add_vision_source(turret.team_id, turret.global_position, FogOfWarManager.BASE_TURRET_VISION_RADIUS_M)
+			fog_of_war.add_vision_source(turret.team_id, turret.global_position, FogOfWarManager.BASE_TURRET_VISION_RADIUS_M * weather_mult)
 
 	for node: CaptureNode in map_builder.capture_nodes:
 		if is_instance_valid(node) and node.owner_team_id != DataTypes.TEAM_NEUTRAL:
-			fog_of_war.add_vision_source(node.owner_team_id, node.global_position, node.get_effective_vision_radius())
+			fog_of_war.add_vision_source(node.owner_team_id, node.global_position, node.get_effective_vision_radius() * weather_mult)
 
 	var all_mines: Array = []
 	for tid: Variant in _active_mines_by_team.keys():
@@ -655,7 +727,7 @@ func _tick_fog_of_war() -> void:
 			if is_instance_valid(m):
 				all_mines.append(m)
 
-	fog_of_war.apply_visibility(all_vehicles, all_mines, _is_split_screen)
+	fog_of_war.apply_visibility(all_units, all_mines, _is_split_screen)
 	if minimap != null:
 		minimap.set_fow_sources([] if _is_split_screen else fog_of_war.get_vision_sources(DataTypes.TEAM_BLUE))
 
@@ -869,6 +941,8 @@ func _build_overlays() -> void:
 		_score_limit = limit
 		_time_limit_sec = timer_s
 		_allow_base_annihilation = annihilate
+		_selected_time_of_day = _map_setup_menu.selected_time_of_day
+		_selected_weather = _map_setup_menu.selected_weather
 		_refresh_launch_subtitle()
 	)
 	hud_layer.add_child(_map_setup_menu)
@@ -1204,6 +1278,16 @@ func _teardown_match() -> void:
 	if fog_of_war != null and is_instance_valid(fog_of_war):
 		fog_of_war.queue_free()
 	fog_of_war = null
+
+	for tid: Variant in _active_drivers.keys():
+		var drv: Variant = _active_drivers[tid]
+		if drv is Node and is_instance_valid(drv):
+			(drv as Node).queue_free()
+	_active_drivers.clear()
+
+	if weather_manager != null and is_instance_valid(weather_manager):
+		weather_manager.queue_free()
+	weather_manager = null
 
 	if lighting_manager != null and is_instance_valid(lighting_manager):
 		lighting_manager.queue_free()

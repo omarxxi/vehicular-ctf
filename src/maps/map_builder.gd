@@ -38,6 +38,7 @@ var turrets: Array[BaseTurret] = []
 var resupply_bays: Array[ResupplyBay] = []
 var capture_pads: Dictionary = {}
 var capture_nodes: Array[CaptureNode] = []
+var infantry_units: Array[InfantryUnit] = []
 var base_lights: Array = []
 var beacon_lights: Array = []
 var water_materials: Array = []
@@ -110,6 +111,7 @@ func build_from_map_data(map_data: DataTypes.MapData) -> Node3D:
 	_build_spawn_bays(objectives_root, map_data.spawn_bays, tile_size)
 	_build_turrets(structures_root, map_data.turrets, tile_size)
 	_build_neutral_nodes(objectives_root, map_data.neutral_nodes, tile_size)
+	_build_infantry_squads(objectives_root, map_data.infantry_squads, tile_size)
 
 	return map_root
 
@@ -136,6 +138,7 @@ func clear_map() -> void:
 	resupply_bays.clear()
 	capture_pads.clear()
 	capture_nodes.clear()
+	infantry_units.clear()
 	base_lights.clear()
 	beacon_lights.clear()
 	water_materials.clear()
@@ -666,8 +669,11 @@ func _create_ground_tile(tile: Vector2i, tile_size: float, color: Color) -> Stat
 	body.set_collision_layer_value(DataTypes.LAYER_TERRAIN_GROUND, true)
 	body.collision_mask = 0
 
+	var effective_color: Color = color
+	if current_map_data != null and current_map_data.biome == &"desert" and color == COLOR_GROUND:
+		effective_color = Color(0.70, 0.57, 0.39)
 	var size := Vector3(tile_size, GROUND_SLAB_HEIGHT, tile_size)
-	_attach_box_collider_and_visual(body, size, color)
+	_attach_box_collider_and_visual(body, size, effective_color)
 	return body
 
 
@@ -679,8 +685,9 @@ func _create_solid_wall_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
 	body.set_collision_layer_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
 	body.collision_mask = 0
 
+	var wall_col: Color = Color(0.56, 0.40, 0.26) if (current_map_data != null and current_map_data.biome == &"desert") else COLOR_WALL_SOLID
 	var size := Vector3(tile_size, SOLID_WALL_HEIGHT, tile_size)
-	_attach_box_collider_and_visual(body, size, COLOR_WALL_SOLID)
+	_attach_box_collider_and_visual(body, size, wall_col)
 	return body
 
 
@@ -919,6 +926,24 @@ func _build_neutral_nodes(objectives_root: Node3D, nodes_data: Array, tile_size:
 		capture_nodes.append(node)
 		if node.beacon_light != null:
 			beacon_lights.append(node.beacon_light)
+
+
+func _build_infantry_squads(objectives_root: Node3D, squads_data: Array, tile_size: float) -> void:
+	for idx: int in range(squads_data.size()):
+		var entry: Variant = squads_data[idx]
+		if not (entry is Dictionary):
+			continue
+		var d: Dictionary = entry as Dictionary
+		var arch: StringName = StringName(str(d.get("archetype", "rifleman")).to_lower())
+		var tid: int = int(d.get("team_id", DataTypes.TEAM_NEUTRAL))
+		var tile: Vector2i = _parse_tile_coord(d.get("tile", [24, 16]))
+		var spawn_pos: Vector3 = tile_to_world(tile, tile_size, 0.2)
+
+		var unit := InfantryUnit.new()
+		unit.name = "Infantry_%s_%d" % [String(arch), idx]
+		objectives_root.add_child(unit)
+		unit.configure(arch, tid, spawn_pos)
+		infantry_units.append(unit)
 
 
 func _get_or_create_water_material() -> Material:

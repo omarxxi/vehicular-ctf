@@ -17,6 +17,7 @@ signal destroyed(structure: DestructibleStructure)
 var hp: int = 200
 var is_destroyed: bool = false
 var last_hit_flash_active: bool = false
+var spawned_rubble_mound: Area3D = null
 var _hp_exact: float = 200.0
 var _hit_flash_timer: float = 0.0
 
@@ -137,12 +138,76 @@ func _destroy() -> void:
 	if visual_root is Node3D:
 		(visual_root as Node3D).visible = false
 
+	if structure_type in [&"vault_door", &"wall_destructible", &"turret"]:
+		_spawn_rubble_mound()
+
 	destroyed.emit(self)
 
 	var events: Node = _get_game_events()
 	if events != null:
 		events.structure_destroyed.emit(structure_id, structure_type, team_id, global_position)
 		events.sfx_requested.emit(&"explosion_large", global_position, true)
+
+
+## Spawns a low-profile, fully traversable rubble mound (zero solid collision, 0.75x ground speed trim).
+func _spawn_rubble_mound() -> void:
+	if spawned_rubble_mound != null and is_instance_valid(spawned_rubble_mound):
+		return
+	var parent_node: Node = get_parent() if get_parent() != null else self
+	var mound := Area3D.new()
+	mound.name = StringName("RubbleMound_%s" % String(structure_id))
+	mound.collision_layer = 0
+	mound.set_collision_layer_value(DataTypes.LAYER_TRIGGERS, true)
+	mound.collision_mask = 0
+	mound.set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
+	mound.monitoring = true
+	mound.monitorable = false
+	mound.add_to_group("rubble_mounds")
+
+	var col := CollisionShape3D.new()
+	col.name = "RubbleTriggerShape"
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 4.2
+	cyl.height = 1.6
+	col.shape = cyl
+	col.position = Vector3(0.0, 0.8, 0.0)
+	mound.add_child(col)
+
+	var vr := Node3D.new()
+	vr.name = "VisualRoot"
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.32, 0.30, 0.28, 1.0)
+	mat.roughness = 0.92
+	var chunk_offsets: Array[Vector3] = [
+		Vector3(0.0, 0.22, 0.0),
+		Vector3(-1.4, 0.16, 1.1),
+		Vector3(1.5, 0.18, -0.9),
+		Vector3(0.6, 0.14, 1.4),
+	]
+	for idx: int in range(chunk_offsets.size()):
+		var chunk := CSGBox3D.new()
+		chunk.name = "RubbleChunk_%d" % idx
+		chunk.size = Vector3(2.8 - idx * 0.35, 0.44 - idx * 0.06, 2.4 - idx * 0.3)
+		chunk.position = chunk_offsets[idx]
+		chunk.rotation_degrees = Vector3(0.0, float(idx) * 28.0, 0.0)
+		chunk.use_collision = false
+		chunk.material = mat
+		vr.add_child(chunk)
+	mound.add_child(vr)
+
+	mound.body_entered.connect(func(body: Node3D) -> void:
+		if body is VehicleBase and body.domain == DataTypes.DOMAIN_GROUND:
+			body.set("rubble_speed_multiplier", 0.75)
+	)
+	mound.body_exited.connect(func(body: Node3D) -> void:
+		if body is VehicleBase:
+			body.set("rubble_speed_multiplier", 1.0)
+	)
+
+	parent_node.add_child(mound)
+	var base_pos: Vector3 = global_position if is_inside_tree() else position
+	mound.global_position = Vector3(base_pos.x, 0.0, base_pos.z)
+	spawned_rubble_mound = mound
 
 
 func _get_game_events() -> Node:

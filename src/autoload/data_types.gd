@@ -108,6 +108,7 @@ class VehicleData extends RefCounted:
 class MapData extends RefCounted:
 	var map_id: StringName = &""
 	var display_name: String = ""
+	var biome: StringName = &"coastal"
 	var time_of_day: StringName = &"day"
 	var tile_size_m: float = 10.0
 	var grid_width: int = 0
@@ -122,11 +123,13 @@ class MapData extends RefCounted:
 	var turrets: Array = []
 	var deep_water_channels: Array = []
 	var neutral_nodes: Array = []
+	var infantry_squads: Array = []
 
 	static func from_dict(d: Dictionary) -> MapData:
 		var m := MapData.new()
 		m.map_id = StringName(str(d.get("map_id", "")))
 		m.display_name = str(d.get("display_name", ""))
+		m.biome = StringName(str(d.get("biome", "coastal")).to_lower())
 		m.time_of_day = StringName(str(d.get("time_of_day", "day")).to_lower())
 		m.tile_size_m = float(d.get("tile_size_m", 10.0))
 		m.grid_width = int(d.get("grid_width", 0))
@@ -142,6 +145,7 @@ class MapData extends RefCounted:
 		m.turrets = d.get("turrets", []) if d.get("turrets", []) is Array else []
 		m.deep_water_channels = d.get("deep_water_channels", []) if d.get("deep_water_channels", []) is Array else []
 		m.neutral_nodes = d.get("neutral_nodes", []) if d.get("neutral_nodes", []) is Array else []
+		m.infantry_squads = d.get("infantry_squads", []) if d.get("infantry_squads", []) is Array else []
 		return m
 
 

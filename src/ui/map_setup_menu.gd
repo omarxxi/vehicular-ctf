@@ -14,6 +14,8 @@ var selected_map_id: StringName = &"map_01_coastal_bastion"
 var score_limit: int = 3
 var time_limit_sec: float = 600.0
 var allow_base_annihilation: bool = true
+var selected_time_of_day: StringName = LightingManager.PRESET_DAY
+var selected_weather: StringName = WeatherManager.WEATHER_CLEAR
 
 var _map_ids: Array[StringName] = []
 var _map_index: int = 0
@@ -185,6 +187,32 @@ func _build_ui() -> void:
 		_annihilation_chk.text = "BASE ANNIHILATION: ON" if on else "BASE ANNIHILATION: OFF"
 	)
 	rules_vbox.add_child(_annihilation_chk)
+
+	var tod_lbl := Label.new()
+	tod_lbl.text = "TIME OF DAY"
+	rules_vbox.add_child(tod_lbl)
+	var tod_btn := OptionButton.new()
+	var tod_presets: Array[StringName] = [LightingManager.PRESET_DAY, LightingManager.PRESET_DUSK, LightingManager.PRESET_NIGHT]
+	for p: StringName in tod_presets:
+		tod_btn.add_item(String(p).to_upper())
+	tod_btn.selected = 0
+	tod_btn.item_selected.connect(func(idx: int) -> void:
+		selected_time_of_day = tod_presets[clampi(idx, 0, tod_presets.size() - 1)]
+	)
+	rules_vbox.add_child(tod_btn)
+
+	var weather_lbl := Label.new()
+	weather_lbl.text = "WEATHER"
+	rules_vbox.add_child(weather_lbl)
+	var weather_btn := OptionButton.new()
+	var weather_presets: Array[StringName] = [WeatherManager.WEATHER_CLEAR, WeatherManager.WEATHER_RAIN, WeatherManager.WEATHER_WINDY]
+	for w: StringName in weather_presets:
+		weather_btn.add_item(String(w).to_upper())
+	weather_btn.selected = 0
+	weather_btn.item_selected.connect(func(idx: int) -> void:
+		selected_weather = weather_presets[clampi(idx, 0, weather_presets.size() - 1)]
+	)
+	rules_vbox.add_child(weather_btn)
 
 	var apply_btn := Button.new()
 	apply_btn.text = "CONFIRM SETUP"
