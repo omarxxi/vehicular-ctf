@@ -111,7 +111,7 @@ func _test_jeep_abyss_clamp_and_mouse_aim() -> void:
 	jeep.use_mouse_aim = true
 	jeep._last_aim_dir = Vector3(1.0, 0.0, 0.0)
 	jeep.ammo_primary = 10
-	jeep._fire_primary()
+	jeep.fire_primary()
 	_assert_true(jeep.ammo_primary == 9, "Jeep primary gun fires using mouse aim direction")
 
 	if jeep.get_parent() != null:
