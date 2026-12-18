@@ -109,10 +109,14 @@ func _physics_process(delta: float) -> void:
 func _on_body_entered(body: Node3D) -> void:
 	if is_friendly_vehicle(body) and not _occupants.has(body):
 		_occupants.append(body)
+		if body.get("is_on_resupply_bay") != null:
+			body.set("is_on_resupply_bay", true)
 
 
 func _on_body_exited(body: Node3D) -> void:
 	_occupants.erase(body)
+	if is_instance_valid(body) and body.get("is_on_resupply_bay") != null:
+		body.set("is_on_resupply_bay", false)
 
 
 func _refill_float_stat(vehicle: Object, current_prop: StringName, max_prop: StringName, fraction: float) -> bool:

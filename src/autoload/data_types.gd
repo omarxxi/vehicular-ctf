@@ -46,7 +46,10 @@ class VehicleData extends RefCounted:
 	var can_clear_mines: bool = false
 	var fuel_max: float = 100.0
 	var fuel_drain_move_per_sec: float = 1.0
-	var fuel_drain_idle_per_sec: float = 0.1
+	var fuel_drain_idle_per_sec: float = 0.0
+	var vision_radius: float = 24.0
+	var role_tag: String = ""
+	var weapon_summary: String = ""
 	var ammo_primary: int = 0
 	var ammo_secondary: int = 0
 	var domain: StringName = &"ground"
@@ -69,9 +72,12 @@ class VehicleData extends RefCounted:
 		v.armor_class = StringName(str(d.get("armor_class", "fragile")))
 		v.can_carry_flag = bool(d.get("can_carry_flag", false))
 		v.can_clear_mines = bool(d.get("can_clear_mines", false))
-		v.fuel_max = float(d.get("fuel_max", 100.0))
+		v.fuel_max = float(d.get("fuel_max", 180.0))
 		v.fuel_drain_move_per_sec = float(d.get("fuel_drain_move_per_sec", 1.0))
-		v.fuel_drain_idle_per_sec = float(d.get("fuel_drain_idle_per_sec", 0.1))
+		v.fuel_drain_idle_per_sec = float(d.get("fuel_drain_idle_per_sec", 0.0))
+		v.vision_radius = float(d.get("vision_radius", 24.0))
+		v.role_tag = str(d.get("role_tag", ""))
+		v.weapon_summary = str(d.get("weapon_summary", ""))
 		v.ammo_primary = int(d.get("ammo_primary", 0))
 		v.ammo_secondary = int(d.get("ammo_secondary", 0))
 		v.domain = StringName(str(d.get("domain", "ground")))
@@ -100,6 +106,7 @@ class MapData extends RefCounted:
 	var destructible_bridges: Array = []
 	var turrets: Array = []
 	var deep_water_channels: Array = []
+	var neutral_nodes: Array = []
 
 	static func from_dict(d: Dictionary) -> MapData:
 		var m := MapData.new()
@@ -118,6 +125,7 @@ class MapData extends RefCounted:
 		m.destructible_bridges = d.get("destructible_bridges", []) if d.get("destructible_bridges", []) is Array else []
 		m.turrets = d.get("turrets", []) if d.get("turrets", []) is Array else []
 		m.deep_water_channels = d.get("deep_water_channels", []) if d.get("deep_water_channels", []) is Array else []
+		m.neutral_nodes = d.get("neutral_nodes", []) if d.get("neutral_nodes", []) is Array else []
 		return m
 
 

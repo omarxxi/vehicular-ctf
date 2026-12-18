@@ -1,0 +1,333 @@
+class_name SettingsMenu
+extends Control
+## Tactical Settings overlay with 4 sub-menus (CONTROLS, VIDEO, SOUND, HELP),
+## accessible from both Main Menu and Pause Menu, persisting to user://settings.cfg.
+
+signal closed
+
+const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
+
+var _active_tab: StringName = &"CONTROLS"
+var _content_container: VBoxContainer = null
+var _tab_buttons: Dictionary = {}
+var _listening_action: StringName = &""
+var _listening_button: Button = null
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	if ResourceLoader.exists(TACTICAL_THEME_PATH):
+		theme = load(TACTICAL_THEME_PATH)
+	_build_ui()
+	_show_tab(&"CONTROLS")
+	visible = false
+
+
+func open_settings(initial_tab: StringName = &"CONTROLS") -> void:
+	visible = true
+	_listening_action = &""
+	_listening_button = null
+	_show_tab(initial_tab)
+
+
+func close_settings() -> void:
+	_listening_action = &""
+	_listening_button = null
+	SettingsManager.save_settings()
+	VehicleInput.save_bindings()
+	visible = false
+	closed.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if _listening_action != &"":
+		if event is InputEventKey and (event as InputEventKey).pressed:
+			var key_ev := event as InputEventKey
+			if key_ev.keycode != KEY_ESCAPE and key_ev.physical_keycode != KEY_ESCAPE:
+				VehicleInput.remap_action(_listening_action, key_ev, true)
+			_listening_action = &""
+			_listening_button = null
+			_show_tab(&"CONTROLS")
+			get_viewport().set_input_as_handled()
+		elif event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
+			VehicleInput.remap_action(_listening_action, event, true)
+			_listening_action = &""
+			_listening_button = null
+			_show_tab(&"CONTROLS")
+			get_viewport().set_input_as_handled()
+		return
+
+	if event is InputEventKey and (event as InputEventKey).pressed:
+		var k := event as InputEventKey
+		if k.keycode == KEY_ESCAPE or k.physical_keycode == KEY_ESCAPE:
+			close_settings()
+			get_viewport().set_input_as_handled()
+
+
+func _build_ui() -> void:
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.03, 0.04, 0.07, 0.88)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(backdrop)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(820.0, 540.0)
+	center.add_child(panel)
+
+	var root_vbox := VBoxContainer.new()
+	root_vbox.add_theme_constant_override("separation", 12)
+	panel.add_child(root_vbox)
+
+	var header := HBoxContainer.new()
+	root_vbox.add_child(header)
+
+	var title := Label.new()
+	title.text = "SYSTEM CONFIGURATION // SETTINGS"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0, 1.0))
+	header.add_child(title)
+
+	var close_btn := Button.new()
+	close_btn.text = "BACK [ESC]"
+	close_btn.custom_minimum_size = Vector2(120.0, 34.0)
+	close_btn.pressed.connect(close_settings)
+	header.add_child(close_btn)
+
+	var body_hbox := HBoxContainer.new()
+	body_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_hbox.add_theme_constant_override("separation", 14)
+	root_vbox.add_child(body_hbox)
+
+	# Left vertical stack of 4 sub-menus
+	var nav_vbox := VBoxContainer.new()
+	nav_vbox.custom_minimum_size = Vector2(180.0, 0.0)
+	nav_vbox.add_theme_constant_override("separation", 8)
+	body_hbox.add_child(nav_vbox)
+
+	for tab_id: StringName in [&"CONTROLS", &"VIDEO", &"SOUND", &"HELP"]:
+		var btn := Button.new()
+		btn.text = str(tab_id)
+		btn.custom_minimum_size = Vector2(176.0, 42.0)
+		btn.pressed.connect(func() -> void: _show_tab(tab_id))
+		nav_vbox.add_child(btn)
+		_tab_buttons[tab_id] = btn
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_hbox.add_child(scroll)
+
+	_content_container = VBoxContainer.new()
+	_content_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content_container.add_theme_constant_override("separation", 10)
+	scroll.add_child(_content_container)
+
+
+func _show_tab(tab_id: StringName) -> void:
+	_active_tab = tab_id
+	for child: Node in _content_container.get_children():
+		child.queue_free()
+
+	for k: Variant in _tab_buttons.keys():
+		var btn: Button = _tab_buttons[k]
+		if btn != null:
+			btn.modulate = Color(1.0, 0.85, 0.40, 1.0) if k == tab_id else Color(0.75, 0.82, 0.90, 1.0)
+
+	match tab_id:
+		&"CONTROLS":
+			_build_controls_tab()
+		&"VIDEO":
+			_build_video_tab()
+		&"SOUND":
+			_build_sound_tab()
+		&"HELP":
+			_build_help_tab()
+
+
+func _build_controls_tab() -> void:
+	VehicleInput.ensure_actions_registered()
+	var info := Label.new()
+	info.text = "CLICK ANY BINDING THEN PRESS A KEY OR GAMEPAD BUTTON TO REMAP (SAVED TO USER://SETTINGS_INPUT.CFG)"
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_theme_font_size_override("font_size", 12)
+	info.add_theme_color_override("font_color", Color(0.65, 0.74, 0.82, 1.0))
+	_content_container.add_child(info)
+
+	var reset_btn := Button.new()
+	reset_btn.text = "RESET CONTROLS TO DEFAULTS"
+	reset_btn.custom_minimum_size = Vector2(240.0, 32.0)
+	reset_btn.pressed.connect(func() -> void:
+		VehicleInput.reset_to_defaults(true)
+		_show_tab(&"CONTROLS")
+	)
+	_content_container.add_child(reset_btn)
+
+	for player_idx: int in [0, 1]:
+		var header := Label.new()
+		header.text = "PLAYER %d BINDINGS" % (player_idx + 1)
+		header.add_theme_font_size_override("font_size", 14)
+		header.add_theme_color_override("font_color", Color(0.95, 0.72, 0.22, 1.0))
+		_content_container.add_child(header)
+
+		for base_action: StringName in [&"move_forward", &"move_backward", &"move_left", &"move_right", &"fire_primary", &"fire_secondary", &"bay_interact", &"vehicle_swap_next", &"camera_zoom_in", &"camera_zoom_out"]:
+			var full_action: StringName = VehicleInput.get_player_action_name(player_idx, base_action)
+			var row := HBoxContainer.new()
+			_content_container.add_child(row)
+
+			var lbl := Label.new()
+			lbl.text = str(base_action).replace("_", " ").to_upper()
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(lbl)
+
+			var bind_btn := Button.new()
+			bind_btn.custom_minimum_size = Vector2(220.0, 30.0)
+			bind_btn.text = _format_action_events(full_action)
+			bind_btn.pressed.connect(func() -> void:
+				_listening_action = full_action
+				_listening_button = bind_btn
+				bind_btn.text = "[ PRESS KEY / BUTTON... ]"
+			)
+			row.add_child(bind_btn)
+
+
+func _build_video_tab() -> void:
+	var res_row := HBoxContainer.new()
+	_content_container.add_child(res_row)
+	var res_lbl := Label.new()
+	res_lbl.text = "RESOLUTION"
+	res_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	res_row.add_child(res_lbl)
+	var res_opt := OptionButton.new()
+	res_opt.custom_minimum_size = Vector2(220.0, 34.0)
+	for r: Vector2i in SettingsManager.RESOLUTIONS:
+		res_opt.add_item("%dx%d" % [r.x, r.y])
+	res_opt.selected = SettingsManager.resolution_index
+	res_opt.item_selected.connect(func(idx: int) -> void:
+		SettingsManager.resolution_index = idx
+		SettingsManager.apply_video()
+		SettingsManager.save_settings()
+	)
+	res_row.add_child(res_opt)
+
+	var mode_row := HBoxContainer.new()
+	_content_container.add_child(mode_row)
+	var mode_lbl := Label.new()
+	mode_lbl.text = "DISPLAY MODE"
+	mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_row.add_child(mode_lbl)
+	var mode_opt := OptionButton.new()
+	mode_opt.custom_minimum_size = Vector2(220.0, 34.0)
+	for m: String in SettingsManager.DISPLAY_MODES:
+		mode_opt.add_item(m.to_upper())
+	mode_opt.selected = SettingsManager.display_mode_index
+	mode_opt.item_selected.connect(func(idx: int) -> void:
+		SettingsManager.display_mode_index = idx
+		SettingsManager.apply_video()
+		SettingsManager.save_settings()
+	)
+	mode_row.add_child(mode_opt)
+
+	var vsync_row := HBoxContainer.new()
+	_content_container.add_child(vsync_row)
+	var vsync_lbl := Label.new()
+	vsync_lbl.text = "VSYNC"
+	vsync_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vsync_row.add_child(vsync_lbl)
+	var vsync_chk := CheckButton.new()
+	vsync_chk.button_pressed = SettingsManager.vsync_enabled
+	vsync_chk.text = "ENABLED" if SettingsManager.vsync_enabled else "DISABLED"
+	vsync_chk.toggled.connect(func(on: bool) -> void:
+		SettingsManager.vsync_enabled = on
+		vsync_chk.text = "ENABLED" if on else "DISABLED"
+		SettingsManager.apply_video()
+		SettingsManager.save_settings()
+	)
+	vsync_row.add_child(vsync_chk)
+
+	var qual_row := HBoxContainer.new()
+	_content_container.add_child(qual_row)
+	var qual_lbl := Label.new()
+	qual_lbl.text = "QUALITY PRESET"
+	qual_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	qual_row.add_child(qual_lbl)
+	var qual_opt := OptionButton.new()
+	qual_opt.custom_minimum_size = Vector2(220.0, 34.0)
+	for q: String in SettingsManager.QUALITY_PRESETS:
+		qual_opt.add_item(q.to_upper())
+	qual_opt.selected = SettingsManager.quality_index
+	qual_opt.item_selected.connect(func(idx: int) -> void:
+		SettingsManager.quality_index = idx
+		SettingsManager.save_settings()
+	)
+	qual_row.add_child(qual_opt)
+
+
+func _build_sound_tab() -> void:
+	for bus_name: String in SettingsManager.AUDIO_BUSES:
+		var row := HBoxContainer.new()
+		_content_container.add_child(row)
+
+		var lbl := Label.new()
+		lbl.text = "%s VOLUME" % bus_name.to_upper()
+		lbl.custom_minimum_size = Vector2(180.0, 0.0)
+		row.add_child(lbl)
+
+		var slider := HSlider.new()
+		slider.min_value = 0.0
+		slider.max_value = 100.0
+		slider.step = 1.0
+		slider.value = roundf(float(SettingsManager.bus_volumes_linear.get(bus_name, 1.0)) * 100.0)
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(slider)
+
+		var val_lbl := Label.new()
+		val_lbl.custom_minimum_size = Vector2(56.0, 0.0)
+		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		val_lbl.text = "%d%%" % int(slider.value)
+		row.add_child(val_lbl)
+
+		slider.value_changed.connect(func(val: float) -> void:
+			val_lbl.text = "%d%%" % int(val)
+			SettingsManager.set_bus_volume_linear(bus_name, val / 100.0)
+			SettingsManager.save_settings()
+		)
+
+
+func _build_help_tab() -> void:
+	var guide := Label.new()
+	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	guide.text = (
+		"TACTICAL FIELD MANUAL // VEHICULAR CTF\n\n"
+		+ "1. UNIT ROLES (STRICT ASYMMETRY)\n"
+		+ "  • [1] RECON JEEP (FLAG CARRIER): Fastest ground scout (34m vision), 1-hit fragile armor. ONLY unit that can pick up, carry, and score the enemy flag.\n"
+		+ "  • [2] MAIN BATTLE TANK (ALL-ROUNDER): Independent 360° turret cannon, hits ground & air (24m vision).\n"
+		+ "  • [3] HEAVY BREACHER ASV (BREACHER): Heaviest armor, 2.5x structural mortar vs walls/bridges/vaults, deploys landmines (18m vision).\n"
+		+ "  • [4] ATTACK HELICOPTER (MINE CLEARER): Fast air strafer (30m vision). ONLY unit that detects and shoots landmines.\n\n"
+		+ "2. FOG OF WAR & 25-SECOND NEUTRAL OBJECTIVES\n"
+		+ "  • Enemy units and mines outside friendly vision circles are concealed by Fog of War.\n"
+		+ "  • Hold the CENTRAL RADAR uncontested for 25s to unlock 48m vision radius across mid-map.\n"
+		+ "  • Hold NORTH or SOUTH FIRING TOWERS for 25s to gain 30m vision and automated defensive fire.\n\n"
+		+ "3. FLAG & RESUPPLY RULES\n"
+		+ "  • Breach the enemy Vault Door before sending a Jeep to grab the flag and sprint back to your Capture Pad.\n"
+		+ "  • Fuel stops draining while idle or parked on your Home Base Resupply Bay. Press [E] or [B] at base to open the Vehicle Bay."
+	)
+	_content_container.add_child(guide)
+
+
+func _format_action_events(action_name: StringName) -> String:
+	if not InputMap.has_action(action_name):
+		return "UNBOUND"
+	var parts: Array[String] = []
+	for ev: InputEvent in InputMap.action_get_events(action_name):
+		parts.append(ev.as_text())
+		if parts.size() >= 2:
+			break
+	return " / ".join(parts) if not parts.is_empty() else "UNBOUND"

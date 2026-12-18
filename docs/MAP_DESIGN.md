@@ -21,7 +21,10 @@ Maps are **never hand-authored as monolithic `.tscn` geometry** during MVP. Inst
 
 ### 2.1 Tactical Identity
 - **Dimensions:** `48 x 32` tiles (`480m x 320m`), **point-symmetric** (180° rotational symmetry) for strict fairness.
-- **Core Theme:** Twin fortified coastal islands separated by a wide central **deep-water strait** (`60m` wide, 6 tiles). Ground units must cross via **two destructible bridges** (North Bridge and South Bridge).
+- **Core Theme:** Twin fortified coastal islands separated by a wide central **deep-water strait** (`60m` wide, 6 tiles). Ground units must cross via **two destructible bridges** (North Bridge and South Bridge), flanked by an outer terrain apron so the pulled-back tactical camera never reveals dark void edges.
+- **Neutral Capture Objectives (`25.0s` Uncontested Hold):**
+  - **Central Sonar/Radar Station (`radar_center`, tile `[24, 16]`):** Built on a central bridge/island platform; grants **`48.0m`** vision radius through Fog of War when captured.
+  - **2 Symmetric Mid-Lane Firing Towers (`tower_north` at `[18, 10]`, `tower_south` at `[29, 21]`):** Each grants **`30.0m`** vision radius and auto-fires on enemy vehicles within `32.0m`.
 - **Phase 2 Forward-Compatibility:** The central deep-water channel runs north-to-south (`x = 21..26`, `min_depth_m = 12.0`) with coastal coves flanking both bases, ready for Phase 2 Submarine torpedo raids without editing the map geometry.
 
 ### 2.2 Layout Diagram (48 x 32 Grid, Simplified Schematic)

@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.5] - 2026-12-18 — Tactical UI, Fog of War, Neutral Objectives & Audio Presentation
+
+### Added
+- **ADR-001 (`docs/adr/001-tactical-camera-fow-and-neutral-nodes.md`) & Audio Guide (`docs/AUDIO_GUIDE.md`):** Formally discarded FPV in favor of pulled-back tactical overhead camera, Fog of War, per-vehicle vision radii, 25s neutral objectives, and public-domain classical war `.ogg` music slots.
+- **Fog of War & Wider Camera (`src/maps/fog_of_war.gd`, `src/camera/tactical_camera.gd`, `src/maps/map_builder.gd`):** Pulled camera back (`[26m, 56m]`, default `38m`), added outer terrain apron outside the 48×32 grid, added `vision_radius` (`jeep: 34m`, `helicopter: 30m`, `tank: 24m`, `asv: 18m`), and implemented lightweight per-team Fog of War hiding enemy units/mines outside vision circles.
+- **25-Second Neutral Capture Objectives (`src/objectives/capture_node.gd`):** Added 1 Central Radar (`48m` vision) and 2 symmetric Mid-Lane Firing Towers (`30m` vision + auto-fire) to `map_01_coastal_bastion.json` with uncontested 25s hold & contest pause.
+- **Tactical Theme, Menus & Settings (`src/ui/tactical_theme.tres`, `settings_manager.gd`, `settings_menu.gd`, `map_setup_menu.gd`):** Dark gunmetal terminal theme, overhauled Main Menu (`MAPS / MATCH SETUP`, `HOW TO PLAY`, bottom action bar, disabled `ONLINE — COMING SOON`, `v0.2.5`), Map Selector + Rules panel, and 4-tab Settings Menu (`CONTROLS`, `VIDEO`, `SOUND`, `HELP`) persisted to `user://settings.cfg`.
+- **C&C Tactical Dashboard HUD, Announcer & Unit-Lost Skull (`src/ui/hud.gd`, `minimap.gd`, `src/audio/announcer_service.gd`, `src/ui/unit_lost_overlay.gd`):** Integrated tactical radar rail with water/bridge silhouettes + FoW + objective status strip, single shared top score/timer bar in 2P Split-Screen, FIFO `AnnouncerService` with `[COMMAND]` radio subtitle toasts, procedural vector dark-tactical skull flash + `unit_lost_laugh` SFX, and 7 dynamic classical war `.ogg` music manifest keys.
+- **Headless Tests (`tests/unit/test_capture_node_and_fow.gd`):** Added unit tests covering `vision_radius`, 150–240s fuel burn bounds, idle/bay fuel halt, 25s CaptureNode + contest pause, Fog of War visibility, Announcer FIFO/cooldowns, and M2.5 audio manifest keys.
+
+### Fixed
+- **Fuel Drain Rebalance & Idle/Bay Fix:** Verified fuel drains strictly by `delta` during active movement (`150–240s` endurance), stops draining while idle or parked on a `ResupplyBay`, and refills to 100% immediately on deploy.
+- **Interactive Vehicle Bay (`src/ui/vehicle_bay_ui.gd`):** Fixed mouse click / `[1]`–`[4]` / D-pad selection & deploy focus, shrink-wrapped modal height, added live `DataRegistry` stat cards with bar gauges & role tags, and added `[B]` quick-bay reopen.
+
 ## [0.1.0] - 2026-12-17 — Playable Vertical Slice
 
 ### Added

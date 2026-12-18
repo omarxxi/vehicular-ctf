@@ -3,18 +3,18 @@ extends Camera3D
 ## Angled overhead follow camera with smooth tracking, clamped zoom [18.0, 34.0],
 ## and screen-shake feedback for Vehicular CTF.
 
-const MIN_ZOOM_HEIGHT: float = 18.0
-const MAX_ZOOM_HEIGHT: float = 34.0
-const DEFAULT_ZOOM_HEIGHT: float = 24.0
-const DEFAULT_PITCH_DEG: float = 55.0
+const MIN_ZOOM_HEIGHT: float = 26.0
+const MAX_ZOOM_HEIGHT: float = 56.0
+const DEFAULT_ZOOM_HEIGHT: float = 38.0
+const DEFAULT_PITCH_DEG: float = 56.0
 
-@export_range(18.0, 34.0, 0.5) var zoom_height: float = DEFAULT_ZOOM_HEIGHT:
+@export_range(26.0, 56.0, 0.5) var zoom_height: float = DEFAULT_ZOOM_HEIGHT:
 	set(value):
 		zoom_height = clampf(value, MIN_ZOOM_HEIGHT, MAX_ZOOM_HEIGHT)
 
-@export_range(30.0, 80.0, 1.0) var pitch_angle_deg: float = DEFAULT_PITCH_DEG
+@export_range(35.0, 80.0, 1.0) var pitch_angle_deg: float = DEFAULT_PITCH_DEG
 @export_range(1.0, 30.0, 0.5) var follow_smooth_speed: float = 8.0
-@export var zoom_step: float = 2.0
+@export var zoom_step: float = 3.0
 @export var look_ahead_distance: float = 0.0
 @export var zoom_in_action: StringName = &"camera_zoom_in"
 @export var zoom_out_action: StringName = &"camera_zoom_out"

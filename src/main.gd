@@ -1,15 +1,19 @@
 class_name MainMatchScene
 extends Node3D
-## Playable Vertical Slice orchestrator for Vehicular CTF (Milestone 2).
-## Wires Launch Menu, MapBuilder, FlagController, MatchController, SplitScreenManager,
-## TacticalCamera, MatchHUD, MinimapOverlay, VehicleBayUI, BotBrain, Pause, and Post-Match UI.
+## Milestone 2.5 Match Orchestrator for Vehicular CTF (v0.2.5).
+## Wires Tactical Main Menu, MapSetupMenu, SettingsMenu, MapBuilder, FogOfWarManager,
+## CaptureNodes (25s Radar/Towers), FlagControllers, MatchController, SplitScreenManager,
+## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
+## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
+const APP_VERSION_TAG: String = "v0.2.5"
+const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
 const DEFAULT_TIME_LIMIT_SEC: float = 600.0
 const RESPAWN_DELAY_SEC: float = 3.0
 const CAPTURE_PAD_RADIUS_M: float = 7.5
-const ZOOM_STEP_M: float = 2.5
+const ZOOM_STEP_M: float = 3.0
 
 @onready var world_3d: Node3D = $World3D
 @onready var viewport_layer: CanvasLayer = $ViewportLayer
@@ -18,12 +22,21 @@ const ZOOM_STEP_M: float = 2.5
 var map_builder: MapBuilder = null
 var match_controller: MatchController = null
 var split_screen_manager: SplitScreenManager = null
+var fog_of_war: FogOfWarManager = null
 var minimap: MinimapOverlay = null
+var announcer: AnnouncerService = null
 var bot_brain: BotBrain = null
+
+var _selected_map_id: StringName = DEFAULT_MAP_ID
+var _score_limit: int = DEFAULT_SCORE_LIMIT
+var _time_limit_sec: float = DEFAULT_TIME_LIMIT_SEC
+var _allow_base_annihilation: bool = true
 
 var _is_split_screen: bool = false
 var _match_active: bool = false
 var _is_paused: bool = false
+var _current_music_key: StringName = &""
+var _tactical_theme: Theme = null
 
 ## Per-team active state keyed by team_id (0 = Blue, 1 = Red)
 var _active_vehicles: Dictionary = {}
@@ -36,9 +49,19 @@ var _active_mines_by_team: Dictionary = {
 ## Per-human-player UI keyed by player_id (0 = P1, 1 = P2)
 var _player_huds: Dictionary = {}
 var _player_bays: Dictionary = {}
+var _player_lost_overlays: Dictionary = {}
 
-## Overlays inside HUDLayer
+## Shared 2P top scoreboard bar (only mounted in 2P Split-Screen so there are zero duplicate banners)
+var _shared_top_bar: PanelContainer = null
+var _shared_score_label: Label = null
+var _shared_timer_label: Label = null
+var _shared_flag_label: Label = null
+
+## Menus & Overlays inside HUDLayer
 var _launch_overlay: Control = null
+var _launch_subtitle_label: Label = null
+var _map_setup_menu: MapSetupMenu = null
+var _settings_menu: SettingsMenu = null
 var _pause_overlay: Control = null
 var _post_match_overlay: Control = null
 var _post_match_title_label: Label = null
@@ -47,7 +70,10 @@ var _post_match_reason_label: Label = null
 
 
 func _ready() -> void:
+	SettingsManager.load_settings()
 	VehicleInput.ensure_actions_registered()
+	if ResourceLoader.exists(TACTICAL_THEME_PATH):
+		_tactical_theme = load(TACTICAL_THEME_PATH)
 	_build_overlays()
 	_connect_global_events()
 	_show_launch_menu()
@@ -56,9 +82,24 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _match_active:
 		return
+	if _settings_menu != null and _settings_menu.visible:
+		return
 	if InputMap.has_action(&"pause") and event.is_action_pressed(&"pause"):
 		set_paused(not _is_paused)
 		get_viewport().set_input_as_handled()
+		return
+	# Quick-bay reopen key ([B]) for Player 1
+	if not _is_paused and event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+		var k := event as InputEventKey
+		var kc: int = k.physical_keycode if k.physical_keycode != 0 else k.keycode
+		if kc == KEY_B:
+			var bay_ui: VehicleBayUI = _player_bays.get(0, null)
+			if bay_ui != null:
+				if bay_ui.is_bay_open():
+					bay_ui.close_bay()
+				else:
+					bay_ui.open_bay(0, DataTypes.TEAM_BLUE)
+				get_viewport().set_input_as_handled()
 
 
 func _physics_process(delta: float) -> void:
@@ -72,29 +113,32 @@ func _physics_process(delta: float) -> void:
 	_tick_human_controls()
 	_tick_bot_controller()
 	_tick_capture_pads()
+	_tick_fog_of_war()
 	_tick_ui_and_minimap()
+	_update_dynamic_music()
 
 
 # ------------------------------------------------------------------------------
 # Public Match Lifecycle API (used by UI buttons and headless integration tests)
 # ------------------------------------------------------------------------------
 
-func start_match(is_split_screen: bool = false, map_id: StringName = DEFAULT_MAP_ID) -> bool:
+func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> bool:
 	_teardown_match()
 	VehicleInput.ensure_actions_registered()
 
+	var target_map: StringName = map_id if map_id != &"" else _selected_map_id
 	_is_split_screen = is_split_screen
 	_is_paused = false
 	_set_tree_paused(false)
 
-	# 1. Build graybox map via MapBuilder
+	# 1. Build graybox map + outer apron + 25s neutral CaptureNodes via MapBuilder
 	map_builder = MapBuilder.new()
 	map_builder.name = &"MapBuilder"
 	world_3d.add_child(map_builder)
 
-	var map_root: Node3D = map_builder.build_map(map_id)
+	var map_root: Node3D = map_builder.build_map(target_map)
 	if map_root == null:
-		push_error("MainMatchScene: Failed to build map '%s'." % str(map_id))
+		push_error("MainMatchScene: Failed to build map '%s'." % str(target_map))
 		_show_launch_menu()
 		return false
 
@@ -103,14 +147,27 @@ func start_match(is_split_screen: bool = false, map_id: StringName = DEFAULT_MAP
 	match_controller.name = &"MatchController"
 	world_3d.add_child(match_controller)
 	match_controller.match_ended.connect(_on_match_ended)
-	match_controller.start_match(DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT_SEC, true)
+	match_controller.overtime_started.connect(_on_overtime_started)
+	match_controller.start_match(_score_limit, _time_limit_sec, _allow_base_annihilation)
 
 	for flag_team_id: Variant in map_builder.flags.keys():
 		var flag: FlagController = map_builder.flags[flag_team_id]
 		if flag != null and not flag.flag_scored.is_connected(_on_flag_scored):
 			flag.flag_scored.connect(_on_flag_scored)
 
-	# 3. Configure SplitScreenManager (1P full 1080p+ vs 2P dual SubViewport)
+	# 3. Initialize FogOfWarManager
+	fog_of_war = FogOfWarManager.new()
+	fog_of_war.name = &"FogOfWarManager"
+	world_3d.add_child(fog_of_war)
+	var bounds := Rect2(
+		0.0,
+		0.0,
+		float(map_builder.current_map_data.grid_width) * map_builder.current_map_data.tile_size_m,
+		float(map_builder.current_map_data.grid_height) * map_builder.current_map_data.tile_size_m
+	)
+	fog_of_war.configure(bounds, DataTypes.TEAM_BLUE, not _is_split_screen)
+
+	# 4. Configure SplitScreenManager (1P full 1080p+ vs 2P dual SubViewport)
 	split_screen_manager = SplitScreenManager.new()
 	split_screen_manager.name = &"SplitScreenManager"
 	split_screen_manager.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -121,7 +178,17 @@ func start_match(is_split_screen: bool = false, map_id: StringName = DEFAULT_MAP
 	else:
 		split_screen_manager.configure_single_player(world_3d, null)
 
-	# 4. Build per-player MatchHUD and VehicleBayUI
+	# 5. Build shared AnnouncerService & MinimapOverlay
+	announcer = AnnouncerService.new()
+	announcer.name = &"AnnouncerService"
+	announcer.set_viewer_team(DataTypes.TEAM_BLUE)
+	hud_layer.add_child(announcer)
+
+	minimap = MinimapOverlay.new()
+	minimap.name = &"MinimapOverlay"
+	minimap.configure_from_map_data(map_builder.current_map_data)
+
+	# 6. Build per-player MatchHUD, VehicleBayUI, and UnitLostOverlay
 	var human_count: int = 2 if _is_split_screen else 1
 	for p_idx: int in range(human_count):
 		var team_id: int = DataTypes.TEAM_BLUE if p_idx == 0 else DataTypes.TEAM_RED
@@ -133,32 +200,35 @@ func start_match(is_split_screen: bool = false, map_id: StringName = DEFAULT_MAP
 		hud.name = StringName("Player%dHUD" % (p_idx + 1))
 		hud.player_id = p_idx
 		hud.team_id = team_id
-		hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		# In 2P Split-Screen, suppress per-viewport top banners and use ONE shared top bar on HUDLayer
+		hud.show_top_scoreboard = not _is_split_screen
+		hud.show_minimap_slot = (not _is_split_screen and p_idx == 0)
+		hud.dock_left = (_is_split_screen and p_idx == 0)
+		hud.low_fuel_warning_triggered.connect(_on_low_fuel_warning)
 		layer.add_child(hud)
 		_player_huds[p_idx] = hud
+
+		if not _is_split_screen and p_idx == 0:
+			hud.attach_minimap(minimap)
+
+		var lost_overlay := UnitLostOverlay.new()
+		lost_overlay.name = StringName("Player%dUnitLostOverlay" % (p_idx + 1))
+		layer.add_child(lost_overlay)
+		_player_lost_overlays[p_idx] = lost_overlay
 
 		var bay_ui := VehicleBayUI.new()
 		bay_ui.name = StringName("Player%dBayUI" % (p_idx + 1))
 		bay_ui.player_id = p_idx
 		bay_ui.team_id = team_id
-		bay_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		bay_ui.vehicle_selected.connect(_on_bay_vehicle_selected)
 		layer.add_child(bay_ui)
 		_player_bays[p_idx] = bay_ui
 		bay_ui.open_bay(p_idx, team_id)
 
-	# 5. Configure shared toggleable MinimapOverlay
-	minimap = MinimapOverlay.new()
-	minimap.name = &"MinimapOverlay"
-	minimap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	minimap.offset_left = -244.0
-	minimap.offset_top = -176.0
-	minimap.offset_right = -20.0
-	minimap.offset_bottom = -20.0
-	hud_layer.add_child(minimap)
-	minimap.configure_from_map_data(map_builder.current_map_data)
+	if _is_split_screen:
+		_build_shared_split_screen_header_and_minimap()
 
-	# 6. Spawn default initial vehicles & wire PvCPU BotBrain when 1P
+	# 7. Spawn default initial vehicles & wire PvCPU BotBrain when 1P
 	_spawn_vehicle_for_team(DataTypes.TEAM_BLUE, 0, &"tank", true)
 	if _is_split_screen:
 		_spawn_vehicle_for_team(DataTypes.TEAM_RED, 1, &"tank", true)
@@ -169,11 +239,13 @@ func start_match(is_split_screen: bool = false, map_id: StringName = DEFAULT_MAP
 	_launch_overlay.visible = false
 	_pause_overlay.visible = false
 	_post_match_overlay.visible = false
+	if _map_setup_menu != null:
+		_map_setup_menu.visible = false
+	if _settings_menu != null:
+		_settings_menu.visible = false
 
-	var audio := get_node_or_null("/root/AudioManager")
-	if audio != null and audio.has_method("play_music"):
-		audio.call("play_music", &"music_battle_theme")
-
+	announcer.announce_match_start()
+	_play_music_track(&"music_tank_march")
 	return true
 
 
@@ -189,6 +261,8 @@ func set_paused(paused: bool) -> void:
 	_set_tree_paused(_is_paused)
 	if _pause_overlay != null:
 		_pause_overlay.visible = _is_paused
+	if not _is_paused and _settings_menu != null:
+		_settings_menu.visible = false
 
 
 func _set_tree_paused(paused: bool) -> void:
@@ -257,6 +331,10 @@ func _spawn_vehicle_for_team(
 		vehicle.rotation.y = deg_to_rad(bay.exit_facing_deg)
 
 	world_3d.add_child(vehicle)
+	# Immediately guarantee 100% fuel refill on bay deployment
+	vehicle.fuel = vehicle.fuel_max
+	vehicle.is_fuel_depleted = false
+	vehicle.low_fuel_warned = false
 	_active_vehicles[team_id] = vehicle
 
 	if vehicle is ASVController:
@@ -287,6 +365,7 @@ func _on_bay_vehicle_selected(player_id: int, team_id: int, vehicle_id: StringNa
 	if not _match_active:
 		return
 	_spawn_vehicle_for_team(team_id, player_id, vehicle_id, true)
+	_update_dynamic_music()
 
 
 func _on_bot_vehicle_choice_requested(vehicle_id: StringName) -> void:
@@ -305,11 +384,9 @@ func _on_mine_deploy_requested(team_id: int, player_id: int, world_pos: Vector3)
 	if not _match_active or world_3d == null:
 		return
 	var team_mines: Array = _active_mines_by_team.get(team_id, [])
-	# Clean freed mines
 	for i: int in range(team_mines.size() - 1, -1, -1):
 		if not is_instance_valid(team_mines[i]):
 			team_mines.remove_at(i)
-	# Enforce cap of 6 active mines per team
 	while team_mines.size() >= ASVController.MAX_ACTIVE_MINES:
 		var oldest: Node = team_mines.pop_front()
 		if is_instance_valid(oldest):
@@ -366,19 +443,13 @@ func _tick_human_controls() -> void:
 
 		var bay_ui: VehicleBayUI = _player_bays.get(p_idx, null)
 		if bay_ui != null and bay_ui.is_bay_open():
-			if VehicleInput.is_action_just_pressed_for_player(p_idx, &"vehicle_swap_next"):
-				bay_ui.cycle_selection(1)
-			elif VehicleInput.is_action_just_pressed_for_player(p_idx, &"vehicle_swap_prev"):
-				bay_ui.cycle_selection(-1)
-			elif VehicleInput.is_action_just_pressed_for_player(p_idx, &"bay_interact"):
-				bay_ui.confirm_deploy()
 			continue
 
 		if VehicleInput.is_action_just_pressed_for_player(p_idx, &"bay_interact"):
 			var vehicle: VehicleBase = get_active_vehicle(team_id)
 			var bay: ResupplyBay = _get_resupply_bay(team_id)
 			if vehicle != null and bay != null:
-				if vehicle.global_position.distance_to(bay.global_position) <= 8.0:
+				if vehicle.global_position.distance_to(bay.global_position) <= 10.0:
 					bay.request_bay_action(p_idx, &"enter")
 
 
@@ -417,18 +488,63 @@ func _tick_capture_pads() -> void:
 				flag.try_score(flag.carrier)
 
 
+func _tick_fog_of_war() -> void:
+	if fog_of_war == null or map_builder == null:
+		return
+	fog_of_war.clear_sources()
+
+	var all_vehicles: Array = []
+	for tid: Variant in _active_vehicles.keys():
+		var v: VehicleBase = get_active_vehicle(int(tid))
+		if v != null and not v.is_destroyed:
+			all_vehicles.append(v)
+			fog_of_war.add_vision_source(v.team_id, v.global_position, v.vision_radius)
+
+	for turret: BaseTurret in map_builder.turrets:
+		if is_instance_valid(turret) and not turret.is_destroyed:
+			fog_of_war.add_vision_source(turret.team_id, turret.global_position, FogOfWarManager.BASE_TURRET_VISION_RADIUS_M)
+
+	for node: CaptureNode in map_builder.capture_nodes:
+		if is_instance_valid(node) and node.owner_team_id != DataTypes.TEAM_NEUTRAL:
+			fog_of_war.add_vision_source(node.owner_team_id, node.global_position, node.get_effective_vision_radius())
+
+	var all_mines: Array = []
+	for tid: Variant in _active_mines_by_team.keys():
+		for m: Variant in (_active_mines_by_team[tid] as Array):
+			if is_instance_valid(m):
+				all_mines.append(m)
+
+	fog_of_war.apply_visibility(all_vehicles, all_mines, _is_split_screen)
+	if minimap != null:
+		minimap.set_fow_sources([] if _is_split_screen else fog_of_war.get_vision_sources(DataTypes.TEAM_BLUE))
+
+
 func _tick_ui_and_minimap() -> void:
 	var blue_score: int = match_controller.get_score(DataTypes.TEAM_BLUE) if match_controller != null else 0
 	var red_score: int = match_controller.get_score(DataTypes.TEAM_RED) if match_controller != null else 0
 	var time_left: float = match_controller.time_remaining_sec if match_controller != null else 0.0
 	var overtime: bool = match_controller.is_overtime if match_controller != null else false
 
+	if _shared_top_bar != null:
+		if _shared_score_label != null:
+			_shared_score_label.text = "BLUE %d  -  %d RED  (FIRST TO %d)" % [blue_score, red_score, _score_limit]
+		if _shared_timer_label != null:
+			var total: int = maxi(0, int(ceilf(time_left)))
+			_shared_timer_label.text = ("OT %02d:%02d" % [total / 60, total % 60]) if overtime else ("%02d:%02d" % [total / 60, total % 60])
+		if _shared_flag_label != null and map_builder != null:
+			var bf: FlagController = map_builder.flags.get(DataTypes.TEAM_BLUE, null)
+			var rf: FlagController = map_builder.flags.get(DataTypes.TEAM_RED, null)
+			_shared_flag_label.text = "FLAGS: B[%s] R[%s]" % [
+				str(bf.state) if bf != null else "VAULT",
+				str(rf.state) if rf != null else "VAULT",
+			]
+
 	for p_idx: Variant in _player_huds.keys():
 		var hud: MatchHUD = _player_huds[p_idx]
 		if hud == null:
 			continue
 		var team_id: int = DataTypes.TEAM_BLUE if int(p_idx) == 0 else DataTypes.TEAM_RED
-		hud.update_scores(blue_score, red_score, DEFAULT_SCORE_LIMIT)
+		hud.update_scores(blue_score, red_score, _score_limit)
 		hud.update_timer(time_left, overtime)
 		var vehicle: VehicleBase = get_active_vehicle(team_id)
 		if vehicle != null:
@@ -447,13 +563,46 @@ func _tick_ui_and_minimap() -> void:
 		minimap.clear_vehicle_markers()
 		for tid: Variant in _active_vehicles.keys():
 			var v: VehicleBase = get_active_vehicle(int(tid))
-			if v != null and not v.is_destroyed:
+			if v != null and not v.is_destroyed and v.visible:
 				minimap.set_vehicle_marker(v.get_instance_id(), v.team_id, v.global_position, v.vehicle_id)
 		if map_builder != null:
 			for ftid: Variant in map_builder.flags.keys():
 				var flag: FlagController = map_builder.flags[ftid]
 				if flag != null:
 					minimap.set_flag_marker(flag.team_id, flag.global_position, flag.state)
+
+
+func _update_dynamic_music() -> void:
+	if not _match_active:
+		return
+	if match_controller != null and match_controller.is_overtime:
+		_play_music_track(&"music_overtime")
+		return
+	if map_builder != null:
+		var red_flag: FlagController = map_builder.flags.get(DataTypes.TEAM_RED, null)
+		if red_flag != null and red_flag.state == DataTypes.FLAG_CARRIED:
+			_play_music_track(&"music_flag_carrier")
+			return
+	var p1_v: VehicleBase = get_active_vehicle(DataTypes.TEAM_BLUE)
+	if p1_v != null:
+		match p1_v.vehicle_id:
+			&"jeep":
+				_play_music_track(&"music_jeep_chase")
+			&"tank":
+				_play_music_track(&"music_tank_march")
+			&"asv":
+				_play_music_track(&"music_asv_siege")
+			&"helicopter":
+				_play_music_track(&"music_heli_raid")
+
+
+func _play_music_track(track_key: StringName) -> void:
+	if _current_music_key == track_key:
+		return
+	_current_music_key = track_key
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio != null and audio.has_method("play_music"):
+		audio.call("play_music", track_key)
 
 
 # ------------------------------------------------------------------------------
@@ -475,10 +624,27 @@ func _on_flag_scored(scoring_team_id: int, _flag_team_id: int) -> void:
 		match_controller.record_flag_capture(scoring_team_id)
 
 
-func _on_unit_destroyed(_unit_id: int, team_id: int, _vehicle_type: StringName, _killer_id: int, _world_pos: Vector3) -> void:
+func _on_overtime_started(_limit_sec: float) -> void:
+	if announcer != null:
+		announcer.announce_overtime()
+	_play_music_track(&"music_overtime")
+
+
+func _on_low_fuel_warning(_ratio: float) -> void:
+	if announcer != null:
+		announcer.announce_low_fuel()
+
+
+func _on_unit_destroyed(_unit_id: int, team_id: int, vehicle_type: StringName, _killer_id: int, _world_pos: Vector3) -> void:
 	if not _match_active:
 		return
 	_respawn_timers[team_id] = RESPAWN_DELAY_SEC
+	# Trigger scoped skull & laugh overlay on the affected human player's viewport
+	var p_idx: int = 0 if team_id == DataTypes.TEAM_BLUE else (1 if _is_split_screen else -1)
+	if p_idx >= 0:
+		var lost_overlay: UnitLostOverlay = _player_lost_overlays.get(p_idx, null)
+		if lost_overlay != null:
+			lost_overlay.trigger(str(vehicle_type))
 
 
 func _on_vehicle_bay_requested(player_id: int, team_id: int, action: StringName) -> void:
@@ -498,8 +664,12 @@ func _on_match_ended(winner_team_id: int, reason: StringName) -> void:
 	var winner_text: String = "DRAW"
 	if winner_team_id == DataTypes.TEAM_BLUE:
 		winner_text = "BLUE TEAM WINS"
+		if announcer != null:
+			announcer.announce_victory()
 	elif winner_team_id == DataTypes.TEAM_RED:
 		winner_text = "RED TEAM WINS"
+		if announcer != null:
+			announcer.announce_defeat()
 
 	var blue_score: int = match_controller.get_score(DataTypes.TEAM_BLUE) if match_controller != null else 0
 	var red_score: int = match_controller.get_score(DataTypes.TEAM_RED) if match_controller != null else 0
@@ -507,9 +677,9 @@ func _on_match_ended(winner_team_id: int, reason: StringName) -> void:
 	if _post_match_title_label != null:
 		_post_match_title_label.text = winner_text
 	if _post_match_score_label != null:
-		_post_match_score_label.text = "Captures: BLUE %d  -  %d RED" % [blue_score, red_score]
+		_post_match_score_label.text = "CAPTURES: BLUE %d  -  %d RED" % [blue_score, red_score]
 	if _post_match_reason_label != null:
-		_post_match_reason_label.text = "Victory Reason: %s" % str(reason).replace("_", " ").to_upper()
+		_post_match_reason_label.text = "VICTORY REASON: %s" % str(reason).replace("_", " ").to_upper()
 
 	if _pause_overlay != null:
 		_pause_overlay.visible = false
@@ -518,30 +688,33 @@ func _on_match_ended(winner_team_id: int, reason: StringName) -> void:
 
 
 # ------------------------------------------------------------------------------
-# Overlays & Teardown
+# Tactical Overlays & Teardown
 # ------------------------------------------------------------------------------
 
 func _build_overlays() -> void:
-	_launch_overlay = _create_centered_menu(
-		&"LaunchOverlay",
-		"VEHICULAR CTF",
-		"Map: Coastal Bastion (map_01_coastal_bastion)",
-		[
-			{"label": "1P vs CPU", "callback": func() -> void: start_match(false)},
-			{"label": "2P Split-Screen", "callback": func() -> void: start_match(true)},
-			{"label": "Quit", "callback": func() -> void: get_tree().quit()},
-		]
-	)
+	_build_tactical_main_menu()
 	hud_layer.add_child(_launch_overlay)
+
+	_map_setup_menu = MapSetupMenu.new()
+	_map_setup_menu.name = &"MapSetupMenu"
+	_map_setup_menu.setup_confirmed.connect(func(map_id: StringName, limit: int, timer_s: float, annihilate: bool) -> void:
+		_selected_map_id = map_id
+		_score_limit = limit
+		_time_limit_sec = timer_s
+		_allow_base_annihilation = annihilate
+		_refresh_launch_subtitle()
+	)
+	hud_layer.add_child(_map_setup_menu)
 
 	_pause_overlay = _create_centered_menu(
 		&"PauseOverlay",
-		"PAUSED",
-		"Press Esc / Start to resume",
+		"SYSTEM PAUSED",
+		"PRESS ESC / START TO RESUME",
 		[
-			{"label": "Resume", "callback": func() -> void: set_paused(false)},
-			{"label": "Restart", "callback": func() -> void: start_match(_is_split_screen)},
-			{"label": "Main Menu", "callback": func() -> void: return_to_main_menu()},
+			{"label": "RESUME", "callback": func() -> void: set_paused(false)},
+			{"label": "SETTINGS", "callback": func() -> void: _settings_menu.open_settings(&"CONTROLS")},
+			{"label": "RESTART MATCH", "callback": func() -> void: start_match(_is_split_screen)},
+			{"label": "MAIN MENU", "callback": func() -> void: return_to_main_menu()},
 		]
 	)
 	_pause_overlay.visible = false
@@ -549,6 +722,151 @@ func _build_overlays() -> void:
 
 	_build_post_match_overlay()
 	hud_layer.add_child(_post_match_overlay)
+
+	_settings_menu = SettingsMenu.new()
+	_settings_menu.name = &"SettingsMenu"
+	hud_layer.add_child(_settings_menu)
+
+
+func _build_tactical_main_menu() -> void:
+	var root := ColorRect.new()
+	root.name = &"LaunchOverlay"
+	root.color = Color(0.04, 0.06, 0.09, 0.96)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _tactical_theme != null:
+		root.theme = _tactical_theme
+
+	# Top-left utility bar (MAPS / MATCH SETUP, HOW TO PLAY)
+	var top_left := HBoxContainer.new()
+	top_left.position = Vector2(24.0, 20.0)
+	top_left.add_theme_constant_override("separation", 10)
+	root.add_child(top_left)
+
+	var maps_btn := Button.new()
+	maps_btn.text = "MAPS / MATCH SETUP"
+	maps_btn.custom_minimum_size = Vector2(190.0, 38.0)
+	maps_btn.pressed.connect(func() -> void: _map_setup_menu.open_setup())
+	top_left.add_child(maps_btn)
+
+	var how_btn := Button.new()
+	how_btn.text = "HOW TO PLAY"
+	how_btn.custom_minimum_size = Vector2(140.0, 38.0)
+	how_btn.pressed.connect(func() -> void: _settings_menu.open_settings(&"HELP"))
+	top_left.add_child(how_btn)
+
+	# Centered title block
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+
+	var title_box := VBoxContainer.new()
+	title_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_box.add_theme_constant_override("separation", 10)
+	center.add_child(title_box)
+
+	var title := Label.new()
+	title.text = "VEHICULAR CTF"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 52)
+	title.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0, 1.0))
+	title_box.add_child(title)
+
+	_launch_subtitle_label = Label.new()
+	_launch_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_launch_subtitle_label.add_theme_font_size_override("font_size", 14)
+	_launch_subtitle_label.add_theme_color_override("font_color", Color(0.95, 0.72, 0.22, 1.0))
+	title_box.add_child(_launch_subtitle_label)
+
+	# Bottom horizontal action bar
+	var bottom_center := CenterContainer.new()
+	bottom_center.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom_center.offset_top = -108.0
+	bottom_center.offset_bottom = -34.0
+	root.add_child(bottom_center)
+
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 12)
+	bottom_center.add_child(bar)
+
+	for spec_v: Variant in [
+		{"label": "1P VS CPU", "disabled": false, "cb": func() -> void: start_match(false)},
+		{"label": "2P SPLIT-SCREEN", "disabled": false, "cb": func() -> void: start_match(true)},
+		{"label": "ONLINE — COMING SOON", "disabled": true, "cb": Callable()},
+		{"label": "SETTINGS", "disabled": false, "cb": func() -> void: _settings_menu.open_settings(&"CONTROLS")},
+		{"label": "QUIT", "disabled": false, "cb": func() -> void: get_tree().quit()},
+	]:
+		var spec: Dictionary = spec_v as Dictionary
+		var btn := Button.new()
+		btn.text = str(spec["label"])
+		btn.disabled = bool(spec["disabled"])
+		btn.custom_minimum_size = Vector2(185.0, 44.0)
+		var cb: Variant = spec["cb"]
+		if cb is Callable and (cb as Callable).is_valid():
+			btn.pressed.connect(cb)
+		bar.add_child(btn)
+
+	# Bottom-right version tag (v0.2.5)
+	var ver := Label.new()
+	ver.text = APP_VERSION_TAG
+	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.offset_left = -100.0
+	ver.offset_top = -30.0
+	ver.offset_right = -16.0
+	ver.offset_bottom = -10.0
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ver.add_theme_font_size_override("font_size", 12)
+	ver.add_theme_color_override("font_color", Color(0.55, 0.62, 0.70, 0.90))
+	root.add_child(ver)
+
+	_launch_overlay = root
+	_refresh_launch_subtitle()
+
+
+func _refresh_launch_subtitle() -> void:
+	if _launch_subtitle_label != null:
+		_launch_subtitle_label.text = "THEATER: %s  //  FIRST TO %d  //  %d MIN" % [
+			str(_selected_map_id).to_upper(),
+			_score_limit,
+			int(_time_limit_sec / 60.0),
+		]
+
+
+func _build_shared_split_screen_header_and_minimap() -> void:
+	var top_center := CenterContainer.new()
+	top_center.name = &"SharedSplitTopContainer"
+	top_center.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_center.offset_top = 8.0
+	top_center.offset_bottom = 50.0
+	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _tactical_theme != null:
+		top_center.theme = _tactical_theme
+	hud_layer.add_child(top_center)
+
+	_shared_top_bar = PanelContainer.new()
+	_shared_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_center.add_child(_shared_top_bar)
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 20)
+	_shared_top_bar.add_child(hbox)
+
+	_shared_score_label = Label.new()
+	hbox.add_child(_shared_score_label)
+	_shared_timer_label = Label.new()
+	_shared_timer_label.add_theme_color_override("font_color", Color(0.96, 0.78, 0.28, 1.0))
+	hbox.add_child(_shared_timer_label)
+	_shared_flag_label = Label.new()
+	hbox.add_child(_shared_flag_label)
+
+	# Centered bottom shared minimap in 2P Split-Screen
+	minimap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	minimap.offset_left = -120.0
+	minimap.offset_right = 120.0
+	minimap.offset_top = -172.0
+	minimap.offset_bottom = -12.0
+	hud_layer.add_child(minimap)
 
 
 func _create_centered_menu(
@@ -559,38 +877,41 @@ func _create_centered_menu(
 ) -> Control:
 	var root := ColorRect.new()
 	root.name = overlay_name
-	root.color = Color(0.04, 0.06, 0.1, 0.78)
+	root.color = Color(0.03, 0.05, 0.08, 0.82)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _tactical_theme != null:
+		root.theme = _tactical_theme
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(440.0, 280.0)
+	panel.custom_minimum_size = Vector2(420.0, 0.0)
 	center.add_child(panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 12)
 	panel.add_child(vbox)
 
 	var title := Label.new()
 	title.text = title_text
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 32)
+	title.add_theme_font_size_override("font_size", 28)
 	vbox.add_child(title)
 
 	var subtitle := Label.new()
 	subtitle.text = subtitle_text
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_font_size_override("font_size", 13)
+	subtitle.add_theme_color_override("font_color", Color(0.68, 0.76, 0.84, 1.0))
 	vbox.add_child(subtitle)
 
 	for spec: Dictionary in buttons:
 		var btn := Button.new()
-		btn.text = str(spec.get("label", "Button"))
-		btn.custom_minimum_size = Vector2(260.0, 44.0)
+		btn.text = str(spec.get("label", "BUTTON"))
+		btn.custom_minimum_size = Vector2(260.0, 42.0)
 		var cb: Variant = spec.get("callback", null)
 		if cb is Callable:
 			btn.pressed.connect(cb)
@@ -602,50 +923,52 @@ func _create_centered_menu(
 func _build_post_match_overlay() -> void:
 	var root := ColorRect.new()
 	root.name = &"PostMatchOverlay"
-	root.color = Color(0.03, 0.05, 0.09, 0.84)
+	root.color = Color(0.03, 0.05, 0.09, 0.86)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.visible = false
+	if _tactical_theme != null:
+		root.theme = _tactical_theme
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(480.0, 300.0)
+	panel.custom_minimum_size = Vector2(460.0, 0.0)
 	center.add_child(panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 12)
 	panel.add_child(vbox)
 
 	_post_match_title_label = Label.new()
 	_post_match_title_label.text = "MATCH COMPLETE"
 	_post_match_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_post_match_title_label.add_theme_font_size_override("font_size", 34)
+	_post_match_title_label.add_theme_font_size_override("font_size", 32)
 	vbox.add_child(_post_match_title_label)
 
 	_post_match_score_label = Label.new()
-	_post_match_score_label.text = "Captures: BLUE 0 - 0 RED"
+	_post_match_score_label.text = "CAPTURES: BLUE 0 - 0 RED"
 	_post_match_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_post_match_score_label.add_theme_font_size_override("font_size", 20)
+	_post_match_score_label.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(_post_match_score_label)
 
 	_post_match_reason_label = Label.new()
 	_post_match_reason_label.text = ""
 	_post_match_reason_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_post_match_reason_label.add_theme_font_size_override("font_size", 15)
+	_post_match_reason_label.add_theme_font_size_override("font_size", 14)
 	vbox.add_child(_post_match_reason_label)
 
 	var rematch_btn := Button.new()
-	rematch_btn.text = "Rematch"
-	rematch_btn.custom_minimum_size = Vector2(260.0, 44.0)
+	rematch_btn.text = "REMATCH"
+	rematch_btn.custom_minimum_size = Vector2(260.0, 42.0)
 	rematch_btn.pressed.connect(func() -> void: start_match(_is_split_screen))
 	vbox.add_child(rematch_btn)
 
 	var menu_btn := Button.new()
-	menu_btn.text = "Main Menu"
-	menu_btn.custom_minimum_size = Vector2(260.0, 44.0)
+	menu_btn.text = "MAIN MENU"
+	menu_btn.custom_minimum_size = Vector2(260.0, 42.0)
 	menu_btn.pressed.connect(func() -> void: return_to_main_menu())
 	vbox.add_child(menu_btn)
 
@@ -662,6 +985,7 @@ func _show_launch_menu() -> void:
 		_pause_overlay.visible = false
 	if _post_match_overlay != null:
 		_post_match_overlay.visible = false
+	_play_music_track(&"music_menu")
 
 
 func _teardown_match() -> void:
@@ -672,6 +996,16 @@ func _teardown_match() -> void:
 	_respawn_timers.clear()
 	_player_huds.clear()
 	_player_bays.clear()
+	_player_lost_overlays.clear()
+
+	if _shared_top_bar != null and is_instance_valid(_shared_top_bar):
+		var parent := _shared_top_bar.get_parent()
+		if parent != null:
+			parent.queue_free()
+	_shared_top_bar = null
+	_shared_score_label = null
+	_shared_timer_label = null
+	_shared_flag_label = null
 
 	for tid: Variant in _active_vehicles.keys():
 		var v: Variant = _active_vehicles[tid]
@@ -690,6 +1024,10 @@ func _teardown_match() -> void:
 		bot_brain.queue_free()
 	bot_brain = null
 
+	if fog_of_war != null and is_instance_valid(fog_of_war):
+		fog_of_war.queue_free()
+	fog_of_war = null
+
 	if match_controller != null and is_instance_valid(match_controller):
 		match_controller.queue_free()
 	match_controller = null
@@ -706,6 +1044,10 @@ func _teardown_match() -> void:
 	if minimap != null and is_instance_valid(minimap):
 		minimap.queue_free()
 	minimap = null
+
+	if announcer != null and is_instance_valid(announcer):
+		announcer.queue_free()
+	announcer = null
 
 
 # ------------------------------------------------------------------------------

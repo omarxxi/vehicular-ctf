@@ -26,6 +26,7 @@ var can_clear_mines: bool = false
 var domain: StringName = DataTypes.DOMAIN_GROUND
 var armor_class: StringName = DataTypes.ARMOR_FRAGILE
 var structure_damage_multiplier: float = 1.0
+var vision_radius: float = 24.0
 
 ## Phase 2 reserved hook for Submarine.
 var submerged_state: bool = false
@@ -33,6 +34,7 @@ var submerged_state: bool = false
 var is_destroyed: bool = false
 var is_fuel_depleted: bool = false
 var is_in_bay: bool = false
+var is_on_resupply_bay: bool = false
 var low_fuel_warned: bool = false
 
 ## External control inputs (used by AI bots or automated tests when is_player_controlled == false).
@@ -82,6 +84,7 @@ func load_vehicle_data(id: StringName = &"") -> void:
 	domain = stats.domain if stats.domain != &"" else DataTypes.DOMAIN_GROUND
 	armor_class = stats.armor_class if stats.armor_class != &"" else DataTypes.ARMOR_FRAGILE
 	structure_damage_multiplier = stats.structure_damage_multiplier if stats.structure_damage_multiplier > 0.0 else 1.0
+	vision_radius = stats.vision_radius if stats.vision_radius > 0.0 else 24.0
 
 	is_destroyed = false
 	is_fuel_depleted = false
@@ -323,11 +326,16 @@ func _populate_placeholder_visuals(visual_root: Node3D) -> void:
 
 
 func _update_fuel(delta: float, move_input: Vector2) -> void:
-	if is_fuel_depleted or stats == null:
+	if is_fuel_depleted or stats == null or is_in_bay or is_on_resupply_bay:
+		return
+	if delta <= 0.0:
 		return
 
-	var is_moving: bool = move_input.length_squared() > 0.01 or Vector2(velocity.x, velocity.z).length_squared() > 0.25
-	var drain_rate: float = stats.fuel_drain_move_per_sec if is_moving else stats.fuel_drain_idle_per_sec
+	var is_moving: bool = move_input.length_squared() > 0.01
+	if not is_moving:
+		return
+
+	var drain_rate: float = maxf(0.0, stats.fuel_drain_move_per_sec)
 	fuel = maxf(0.0, fuel - drain_rate * delta)
 
 	if not low_fuel_warned and fuel <= fuel_max * LOW_FUEL_THRESHOLD_RATIO:
