@@ -170,11 +170,22 @@ func _fire_at_target(target: Object) -> void:
 	else:
 		_fire_cooldown = 0.5
 
+	var raw_domain: Variant = target.get("domain")
+	var is_air_target: bool = raw_domain != null and StringName(str(raw_domain)) == DataTypes.DOMAIN_AIR
+	var use_homing_aa: bool = is_air_target and (turret_type == TURRET_ANTI_AIR or turret_type == TURRET_DUAL)
+	var shot_weapon_class: StringName = &"turret_aa_missile" if use_homing_aa else weapon_class
+	var shot_damage: float = 68.0 if (use_homing_aa and turret_type == TURRET_DUAL) else damage_per_shot
+	var shot_speed: float = maxf(projectile_speed, 90.0) if use_homing_aa else projectile_speed
+
 	# Spawn a real Projectile clear of the turret's own collider when inside the scene tree
 	if target is Node3D and is_inside_tree() and (target as Node3D).is_inside_tree():
 		var pivot: Node3D = get_node_or_null("TurretPivot") as Node3D
 		var muzzle_origin: Vector3 = pivot.global_position if pivot != null else (global_position + Vector3(0.0, 2.4, 0.0))
-		var target_pos: Vector3 = (target as Node3D).global_position + Vector3(0.0, 0.6, 0.0)
+		if not use_homing_aa:
+			muzzle_origin.y = 1.2
+		var target_pos: Vector3 = (target as Node3D).global_position + Vector3(0.0, 0.4, 0.0)
+		if not use_homing_aa:
+			target_pos.y = 1.2
 		var aim_dir: Vector3 = (target_pos - muzzle_origin)
 		if aim_dir.length_squared() < 0.001:
 			aim_dir = Vector3.FORWARD
@@ -184,29 +195,33 @@ func _fire_at_target(target: Object) -> void:
 		var parent_node: Node = get_parent() if get_parent() != null else self
 		parent_node.add_child(proj)
 		proj.global_position = muzzle_origin + aim_dir * 2.4
-		proj.configure({
+		var params: Dictionary = {
 			"direction": aim_dir,
-			"speed": projectile_speed,
-			"damage": damage_per_shot,
-			"weapon_class": weapon_class,
+			"speed": shot_speed,
+			"damage": shot_damage,
+			"weapon_class": shot_weapon_class,
 			"structure_damage_multiplier": 0.5,
 			"owner_team_id": team_id,
 			"owner_player_id": -1,
 			"owner_node_id": get_instance_id(),
 			"owner_node": self,
 			"can_clear_mines": false,
-			"max_lifetime": 2.2,
-			"impact_sfx_key": &"impact_light",
-		})
+			"max_lifetime": 2.6 if use_homing_aa else 2.2,
+			"impact_sfx_key": &"impact_medium" if use_homing_aa else &"impact_light",
+		}
+		if use_homing_aa:
+			params["homing_target"] = target as Node3D
+			params["homing_turn_rate_deg"] = 185.0
+		proj.configure(params)
 		last_fired_projectile = proj
 	else:
 		# Detached unit-test fallback (no scene tree)
 		if target.has_method("take_damage"):
-			target.call("take_damage", damage_per_shot, weapon_class, -1)
+			target.call("take_damage", shot_damage, shot_weapon_class, -1)
 		elif target.has_method("apply_damage"):
-			target.call("apply_damage", damage_per_shot, 1.0, self)
+			target.call("apply_damage", shot_damage, 1.0, self)
 
-	fired.emit(target, damage_per_shot)
+	fired.emit(target, shot_damage)
 
 	var events: Node = _get_game_events()
 	if events != null:

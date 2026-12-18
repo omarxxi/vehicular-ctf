@@ -303,9 +303,9 @@ func _ensure_collider() -> void:
 		var hcol := CollisionShape3D.new()
 		hcol.name = "HitboxShape"
 		var hbox := BoxShape3D.new()
-		hbox.size = Vector3(2.8, 6.5, 2.8)
+		hbox.size = Vector3(3.2, 8.0, 3.2)
 		hcol.shape = hbox
-		hcol.position = Vector3(0.0, 3.25, 0.0)
+		hcol.position = Vector3(0.0, 4.0, 0.0)
 		hitbox.add_child(hcol)
 		add_child(hitbox)
 

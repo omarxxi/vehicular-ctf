@@ -124,7 +124,7 @@ func _physics_process(delta: float) -> void:
 
 	if wants_primary and _primary_timer <= 0.0:
 		try_fire_primary()
-	if wants_secondary and _secondary_timer <= 0.0:
+	elif wants_secondary and _secondary_timer <= 0.0:
 		try_fire_secondary()
 
 
@@ -226,7 +226,7 @@ static func get_damage_multiplier(weapon_class: StringName, target_armor: String
 					return 0.55
 				DataTypes.ARMOR_HEAVY:
 					return 0.40
-		&"tank_cannon":
+		&"tank_cannon", &"turret_ap":
 			match target_armor:
 				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_LIGHT:
 					return 1.25
@@ -234,6 +234,16 @@ static func get_damage_multiplier(weapon_class: StringName, target_armor: String
 					return 1.0
 				DataTypes.ARMOR_HEAVY:
 					return 1.0
+		&"turret_aa_missile":
+			match target_armor:
+				DataTypes.ARMOR_FRAGILE:
+					return 1.0
+				DataTypes.ARMOR_LIGHT:
+					return 1.15
+				DataTypes.ARMOR_MEDIUM:
+					return 0.85
+				DataTypes.ARMOR_HEAVY:
+					return 0.75
 		&"asv_mortar", &"breacher":
 			match target_armor:
 				DataTypes.ARMOR_FRAGILE:
@@ -393,6 +403,17 @@ func _spawn_projectile(params: Dictionary) -> Projectile:
 	var base_pos: Vector3 = weapon_hardpoint.global_position if weapon_hardpoint != null else global_position
 	# Offset cleanly ahead of the muzzle (>= 1.6m) so the projectile starts well outside the shooter's AABB
 	var spawn_pos: Vector3 = base_pos + fire_dir * 1.8
+	# Flatten ground-vehicle projectiles onto a consistent combat plane (y = 1.2m) so bridge-to-ground
+	# and ground-to-tower shots never clip deck seams or miss low/high targets.
+	var is_ballistic: bool = float(params.get("gravity_scale", 0.0)) > 0.0
+	var is_homing: bool = params.has("homing_target")
+	if domain == DataTypes.DOMAIN_GROUND and not is_ballistic and not is_homing:
+		fire_dir.y = 0.0
+		if fire_dir.length_squared() < 0.0001:
+			fire_dir = -global_transform.basis.z
+			fire_dir.y = 0.0
+		fire_dir = fire_dir.normalized()
+		spawn_pos = Vector3(base_pos.x, 1.2, base_pos.z) + fire_dir * 1.8
 
 	var merged: Dictionary = params.duplicate()
 	merged["direction"] = fire_dir
@@ -407,7 +428,7 @@ func _spawn_projectile(params: Dictionary) -> Projectile:
 	parent_node.add_child(proj)
 	proj.global_position = spawn_pos
 	proj.configure(merged)
-	_spawn_muzzle_flash(base_pos, StringName(str(merged.get("weapon_class", "default"))))
+	_spawn_muzzle_flash(Vector3(base_pos.x, spawn_pos.y, base_pos.z), StringName(str(merged.get("weapon_class", "default"))))
 	return proj
 
 
@@ -435,7 +456,7 @@ func _spawn_muzzle_flash(world_pos: Vector3, weapon_class: StringName) -> void:
 	parent_node.add_child(flash)
 	var tree: SceneTree = get_tree()
 	if tree != null:
-		var t: SceneTreeTimer = tree.create_timer(0.07)
+		var t: SceneTreeTimer = tree.create_timer(0.07, true)
 		t.timeout.connect(func() -> void:
 			if is_instance_valid(flash):
 				flash.queue_free()
@@ -452,17 +473,16 @@ func _check_deep_water_sinking(delta: float) -> void:
 		return
 	probe.force_raycast_update()
 	if probe.is_colliding():
-		# Check if a bridge/ground slab is directly underneath first; only sink if unsupported over deep water
+		# Check if a bridge or shallow_water ford floor (LAYER_TERRAIN_GROUND) is underneath first
 		var ground_probe: RayCast3D = get_node_or_null("GroundSupportProbe") as RayCast3D
 		if ground_probe != null:
 			ground_probe.force_raycast_update()
 			if ground_probe.is_colliding():
 				return
-		# Rapid sinking damage triggers unit_lost_overlay (Skull & Laugh) cleanly
-		hp = maxf(0.0, hp - hp_max * 1.45 * delta)
-		velocity.y = -2.2
-		if hp <= 0.0:
-			_destroy(-1)
+		# Non-Jeep ground units (Tank, ASV) entering unsupported deep water sink instantly -> Skull & Laugh
+		hp = 0.0
+		velocity.y = -4.0
+		_destroy(-1)
 
 
 func _ensure_canonical_nodes() -> void:
@@ -539,7 +559,8 @@ func _configure_collision_layers() -> void:
 			set_collision_layer_value(DataTypes.LAYER_GROUND_VEHICLES, true)
 			set_collision_mask_value(DataTypes.LAYER_TERRAIN_GROUND, true)
 			set_collision_mask_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
-			set_collision_mask_value(DataTypes.LAYER_WATER_SURFACE, true)
+			# No horizontal water barrier walls: deep water is detected by DeepWaterSinkProbe / WaterProbeRay
+			set_collision_mask_value(DataTypes.LAYER_WATER_SURFACE, false)
 			set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
 			set_collision_mask_value(DataTypes.LAYER_MINES, true)
 

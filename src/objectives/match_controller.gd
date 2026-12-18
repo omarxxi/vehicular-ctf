@@ -129,10 +129,6 @@ func tick(delta: float) -> void:
 			_end_match(DataTypes.TEAM_NEUTRAL, REASON_OVERTIME_TIEBREAKER)
 
 
-func _process(delta: float) -> void:
-	tick(delta)
-
-
 func _end_match(p_winner_team_id: int, p_reason: StringName) -> void:
 	if is_match_over:
 		return

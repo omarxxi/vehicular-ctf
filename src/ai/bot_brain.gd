@@ -101,7 +101,7 @@ func update_navigation_tick(bot_pos: Vector3, delta: float) -> void:
 		_stuck_timer = 0.0
 	else:
 		_stuck_timer += delta
-		if _stuck_timer >= 1.4:
+		if _stuck_timer >= 0.85:
 			_stuck_timer = 0.0
 			_unstuck_timer = 0.65
 			_unstuck_turn_dir = -_unstuck_turn_dir

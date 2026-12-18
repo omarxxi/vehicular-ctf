@@ -175,7 +175,7 @@ func _apply_movement(delta: float, move_input: Vector2, aim_dir: Vector3) -> voi
 
 func _enforce_abyss_floor_clamp() -> void:
 	# Hard catch-plane so a Jeep can NEVER fall endlessly into limbo over deep water
-	if global_position.y < -2.5:
+	if global_position.y < -2.0:
 		global_position.y = -0.4
 		velocity.y = 0.0
 		set_in_water(true)
