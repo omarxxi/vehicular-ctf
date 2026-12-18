@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6.2] - 2026-12-18 — Playtest Stabilization Pass
+
+### Fixed & Improved
+- **Boot Input Registration & Boot Shadow Atlas (`src/main.gd`, `src/maps/lighting_manager.gd`):** Registered default KB/M & Gamepad bindings strictly before loading saved settings, and explicitly applied `RenderingServer.directional_shadow_atlas_set_size()` (`1024`/`2048`/`4096`) + `DirectionalLight3D` shadow mode on boot and `Settings → VIDEO` changes (default `Medium`).
+- **Weighted Tank Turret Speed (`src/vehicles/tank_controller.gd`, `data/vehicles/tank.json`):** Lowered Tank turret rotation cap to `50.0 deg/s` (`angle_difference` + `move_toward`) for weighted mechanical tracking.
+- **Visible Projectiles, Muzzle Flashes & Impact Bursts (`src/vehicles/projectile.gd`, `src/vehicles/vehicle_base.gd`):** Added weapon-scaled glowing emissive tracer cores + trail ribbons, brief muzzle flashes at weapon hardpoints, and expanding emissive impact/water splash bursts.
+- **Strict Fire Cooldowns & Finite Ammo (`data/vehicles/*.json`, `src/vehicles/vehicle_base.gd`, `src/ui/hud.gd`):** Enforced JSON weapon cooldowns, guaranteed full `ammo_primary` and `ammo_secondary` initialization on every bay deploy (fixing Helicopter spawning with `SEC: 0`), and updated HUD to display `PRI: current/max` and `SEC: current/max`.
+- **Map Boundaries & Deep-Water Sinking (`src/maps/map_builder.gd`, `src/vehicles/vehicle_base.gd`):** Added 4 invisible outer `StaticBody3D` boundary walls around the `48×32` playable grid and rapid deep-water sinking damage for non-Jeep ground units (triggering `UnitLostOverlay` Skull & Laugh cleanly) while preserving automatic Jeep `0.30x` water float + pontoons.
+- **Flag Building Compounds, Animated Flag & Directional Indicator (`src/maps/map_builder.gd`, `src/objectives/flag_controller.gd`, `src/ui/minimap.gd`, `src/ui/hud.gd`):** Upgraded `1200 HP` Flag Buildings with fortified parapet geometry, pulsing roof beacon, and floating world-space HP bar; added animated glowing Flag banner + beacon light when exposed; enhanced minimap flag halos and added a top-edge directional objective indicator.
+- **Smarter `BotBrain` Progression (`src/ai/bot_brain.gd`, `src/main.gd`):** Added `RESUPPLY` priority state and fixed post-beacon capture stalling so Team 2 advances directly toward the enemy Flag Building after capturing its first neutral beacon.
+- **Seamless World-Space Water & Bridge Clarity (`src/maps/water_surface.gdshader`, `src/maps/map_builder.gd`):** Switched water shader to pure world-space UVs (eliminating per-tile checkerboard seams) and added raised curbs and yellow road stripes to bridge decks.
+- **Regression Tests (`tests/integration/test_m262_playtest_fixes.gd`):** Added headless tests verifying empty-config default bindings, Helicopter secondary ammo on deploy, `BotBrain` post-beacon progression, Tank `<= 55 deg/s` turret cap, outer map boundaries, and `PRI/SEC current/max` HUD formatting.
+
 ## [0.2.6.1] - 2026-12-18 — Input Lockout, Mouse Aim & Idle CPU Bot Hotfix
 
 ### Fixed

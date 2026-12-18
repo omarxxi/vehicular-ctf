@@ -30,7 +30,9 @@ var _hp_max: int = 100
 var _fuel: float = 180.0
 var _fuel_max: float = 180.0
 var _ammo_primary: int = 0
+var _ammo_primary_max: int = 0
 var _ammo_secondary: int = 0
+var _ammo_secondary_max: int = 0
 var _vehicle_name: String = "STANDBY"
 var _low_fuel_active: bool = false
 var _low_fuel_blink_timer: float = 0.0
@@ -52,6 +54,7 @@ var _objective_owners: Dictionary = {
 
 var _hud_visible: bool = true
 var _ui_built: bool = false
+var _objective_dir_label: Label = null
 
 var _content_root: Control = null
 var _top_bar_panel: PanelContainer = null
@@ -110,7 +113,9 @@ func update_vehicle_stats(
 	fuel_max: float,
 	ammo_primary: int,
 	ammo_secondary: int,
-	vehicle_name: String = ""
+	vehicle_name: String = "",
+	ammo_primary_max: int = -1,
+	ammo_secondary_max: int = -1
 ) -> void:
 	_hp_max = maxi(hp_max, 1)
 	_hp = clampi(hp, 0, _hp_max)
@@ -118,6 +123,14 @@ func update_vehicle_stats(
 	_fuel = clampf(fuel, 0.0, _fuel_max)
 	_ammo_primary = maxi(ammo_primary, 0)
 	_ammo_secondary = maxi(ammo_secondary, 0)
+	if ammo_primary_max >= 0:
+		_ammo_primary_max = maxi(ammo_primary_max, _ammo_primary)
+	elif _ammo_primary > _ammo_primary_max:
+		_ammo_primary_max = _ammo_primary
+	if ammo_secondary_max >= 0:
+		_ammo_secondary_max = maxi(ammo_secondary_max, _ammo_secondary)
+	elif _ammo_secondary > _ammo_secondary_max:
+		_ammo_secondary_max = _ammo_secondary
 	if vehicle_name != "":
 		_vehicle_name = vehicle_name.to_upper()
 
@@ -132,6 +145,37 @@ func update_vehicle_stats(
 		_low_fuel_active = false
 
 	_refresh_vehicle_widgets()
+
+
+## Updates the subtle edge-of-screen directional indicator pointing toward the enemy Flag Building or exposed flag.
+func update_objective_direction(from_pos: Vector3, target_pos: Vector3, objective_label: String = "ENEMY FLAG") -> void:
+	if _objective_dir_label == null:
+		return
+	var delta := Vector3(target_pos.x - from_pos.x, 0.0, target_pos.z - from_pos.z)
+	var dist: float = delta.length()
+	if dist < 14.0:
+		_objective_dir_label.visible = false
+		return
+	_objective_dir_label.visible = true
+	var angle: float = atan2(delta.z, delta.x)
+	var arrow: String = ">"
+	if angle >= -PI * 0.125 and angle < PI * 0.125:
+		arrow = ">> E"
+	elif angle >= PI * 0.125 and angle < PI * 0.375:
+		arrow = "SE"
+	elif angle >= PI * 0.375 and angle < PI * 0.625:
+		arrow = "v S"
+	elif angle >= PI * 0.625 and angle < PI * 0.875:
+		arrow = "SW"
+	elif angle >= -PI * 0.375 and angle < -PI * 0.125:
+		arrow = "NE"
+	elif angle >= -PI * 0.625 and angle < -PI * 0.375:
+		arrow = "^ N"
+	elif angle >= -PI * 0.875 and angle < -PI * 0.625:
+		arrow = "NW"
+	else:
+		arrow = "<< W"
+	_objective_dir_label.text = "[%s  %s  %dm]" % [objective_label, arrow, int(roundf(dist))]
 
 
 func update_scores(blue_score: int, red_score: int, score_limit: int = DEFAULT_SCORE_LIMIT) -> void:
@@ -356,6 +400,18 @@ func _ensure_ui_built() -> void:
 	_bay_hint_label.add_theme_color_override("font_color", Color(0.64, 0.72, 0.80, 1.0))
 	rail_vbox.add_child(_bay_hint_label)
 
+	# Subtle top-edge directional objective indicator pointing toward enemy Flag Building / Flag
+	_objective_dir_label = Label.new()
+	_objective_dir_label.name = &"ObjectiveDirectionIndicator"
+	_objective_dir_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_objective_dir_label.offset_top = 56.0
+	_objective_dir_label.offset_bottom = 78.0
+	_objective_dir_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_objective_dir_label.add_theme_font_size_override("font_size", 12)
+	_objective_dir_label.add_theme_color_override("font_color", Color(0.98, 0.80, 0.28, 0.92))
+	_objective_dir_label.visible = false
+	_content_root.add_child(_objective_dir_label)
+
 
 func _refresh_all_widgets() -> void:
 	_refresh_scoreboard()
@@ -391,9 +447,9 @@ func _refresh_vehicle_widgets() -> void:
 	if _low_fuel_label != null:
 		_low_fuel_label.visible = _low_fuel_active
 	if _ammo_primary_label != null:
-		_ammo_primary_label.text = "PRI: %d" % _ammo_primary
+		_ammo_primary_label.text = "PRI: %d/%d" % [_ammo_primary, maxi(_ammo_primary_max, _ammo_primary)]
 	if _ammo_secondary_label != null:
-		_ammo_secondary_label.text = "SEC: %d" % _ammo_secondary
+		_ammo_secondary_label.text = "SEC: %d/%d" % [_ammo_secondary, maxi(_ammo_secondary_max, _ammo_secondary)]
 
 
 func _refresh_objectives() -> void:

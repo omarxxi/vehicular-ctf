@@ -258,5 +258,6 @@ func _get_sky_material() -> ProceduralSkyMaterial:
 
 
 func _set_shadow_atlas_size(size_px: int) -> void:
+	RenderingServer.directional_shadow_atlas_set_size(size_px, true)
 	if is_inside_tree() and get_viewport() != null:
 		get_viewport().positional_shadow_atlas_size = size_px

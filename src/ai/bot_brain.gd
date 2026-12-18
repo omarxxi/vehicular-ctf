@@ -11,6 +11,7 @@ enum State {
 	CAPTURE_FLAG,
 	RETURN_FLAG,
 	DEFEND_BASE,
+	RESUPPLY,
 }
 
 signal state_changed(previous_state: State, new_state: State)
@@ -41,6 +42,8 @@ var enemy_flag_carrier_id: int = -1
 var known_mine_positions: Array[Vector3] = []
 var destroyed_structures: Dictionary = {}
 var neutral_objectives: Array[Vector3] = []
+var owned_neutral_count: int = 0
+var needs_resupply: bool = false
 var enemy_vehicle_pos: Vector3 = Vector3.ZERO
 var has_enemy_vehicle: bool = false
 
@@ -65,13 +68,22 @@ func configure_map_objectives(
 	evaluate_state()
 
 
-func set_tactical_context(p_enemy_pos: Vector3, p_has_enemy: bool, p_uncaptured_nodes: Array) -> void:
+func set_tactical_context(
+	p_enemy_pos: Vector3,
+	p_has_enemy: bool,
+	p_uncaptured_nodes: Array,
+	p_owned_neutral_count: int = 0,
+	p_needs_resupply: bool = false
+) -> void:
 	enemy_vehicle_pos = p_enemy_pos
 	has_enemy_vehicle = p_has_enemy
+	owned_neutral_count = maxi(0, p_owned_neutral_count)
+	needs_resupply = p_needs_resupply
 	neutral_objectives.clear()
 	for pos_v: Variant in p_uncaptured_nodes:
 		if pos_v is Vector3:
 			neutral_objectives.append(pos_v as Vector3)
+	evaluate_state()
 
 
 func set_active_vehicle(vehicle_type: StringName) -> void:
@@ -113,6 +125,8 @@ func get_state_name(state: State = current_state) -> StringName:
 			return &"RETURN_FLAG"
 		State.DEFEND_BASE:
 			return &"DEFEND_BASE"
+		State.RESUPPLY:
+			return &"RESUPPLY"
 	return &"SELECT_VEHICLE"
 
 
@@ -147,7 +161,7 @@ func evaluate_state() -> State:
 
 func get_current_objective_position() -> Vector3:
 	match current_state:
-		State.SELECT_VEHICLE:
+		State.SELECT_VEHICLE, State.RESUPPLY:
 			return home_base_pos
 		State.RETURN_FLAG:
 			return home_capture_pad_pos
@@ -158,7 +172,8 @@ func get_current_objective_position() -> Vector3:
 				return known_mine_positions[0]
 			return enemy_vault_door_pos
 		State.BREACH_DEFENSES:
-			if not neutral_objectives.is_empty():
+			# Capture at most 1 opening neutral beacon, then push directly onto the enemy Flag Building
+			if owned_neutral_count == 0 and not neutral_objectives.is_empty():
 				return neutral_objectives[0]
 			return enemy_vault_door_pos
 		State.CAPTURE_FLAG:
@@ -228,27 +243,31 @@ func _determine_next_state() -> State:
 	if current_vehicle_type == &"":
 		return State.SELECT_VEHICLE
 
-	# If this bot is carrying the enemy flag, sprint straight to home capture pad
+	# Priority 1: Return to base to resupply if HP, fuel, or primary ammo is critically low
+	if needs_resupply and not (enemy_flag_state == DataTypes.FLAG_CARRIED and enemy_flag_carrier_id == bot_player_id):
+		return State.RESUPPLY
+
+	# Priority 2: If this bot is carrying the enemy flag, sprint straight to home capture pad
 	if enemy_flag_state == DataTypes.FLAG_CARRIED and enemy_flag_carrier_id == bot_player_id:
 		return State.RETURN_FLAG
 
-	# Defend base if our own flag is being carried or dropped outside our vault
+	# Priority 3: Defend base / intercept enemy flag carrier if our own flag is taken or dropped
 	if own_flag_state == DataTypes.FLAG_CARRIED or own_flag_state == DataTypes.FLAG_DROPPED:
 		return State.DEFEND_BASE
 
-	# Clear mines if any are detected (requires Helicopter; otherwise request swap)
+	# Priority 4: Clear mines if any are detected (requires Helicopter; otherwise request swap)
 	if not known_mine_positions.is_empty():
 		if current_vehicle_type == &"helicopter":
 			return State.CLEAR_MINES
 		return State.SELECT_VEHICLE
 
-	# Breach enemy vault door / defenses before attempting a Jeep flag run
+	# Priority 5: Breach enemy Flag Building (after opening beacon capture) to expose the flag
 	if not enemy_vault_unlocked:
 		if current_vehicle_type == &"jeep":
 			return State.SELECT_VEHICLE
 		return State.BREACH_DEFENSES
 
-	# Enemy vault is open: deploy Jeep to capture enemy flag
+	# Priority 6: Enemy Flag Building is destroyed: deploy Jeep to extract the exposed flag
 	if current_vehicle_type != &"jeep":
 		return State.SELECT_VEHICLE
 	return State.CAPTURE_FLAG

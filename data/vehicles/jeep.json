@@ -17,6 +17,8 @@
   "fuel_drain_idle_per_sec": 0.0,
   "ammo_primary": 120,
   "ammo_secondary": 3,
+  "fire_cooldown_primary": 0.22,
+  "fire_cooldown_secondary": 3.0,
   "domain": "ground",
   "structure_damage_multiplier": 0.15,
   "visual_scene_path": "",

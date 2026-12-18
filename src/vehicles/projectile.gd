@@ -48,6 +48,8 @@ func configure(params: Dictionary) -> void:
 		direction = Vector3.FORWARD
 	velocity = direction.normalized() * speed
 	_configure_collision()
+	_rebuild_visuals()
+	_align_to_velocity()
 
 
 func _physics_process(delta: float) -> void:
@@ -60,6 +62,14 @@ func _physics_process(delta: float) -> void:
 	if gravity_scale > 0.0:
 		velocity.y -= 9.8 * gravity_scale * delta
 	global_position += velocity * delta
+	_align_to_velocity()
+
+
+func _align_to_velocity() -> void:
+	if velocity.length_squared() > 0.01 and is_inside_tree():
+		var target_pt: Vector3 = global_position + velocity.normalized()
+		if absf(velocity.normalized().dot(Vector3.UP)) < 0.99:
+			look_at(target_pt, Vector3.UP)
 
 
 func _ensure_nodes() -> void:
@@ -67,7 +77,7 @@ func _ensure_nodes() -> void:
 		var col := CollisionShape3D.new()
 		col.name = "CollisionShape3D"
 		var sphere := SphereShape3D.new()
-		sphere.radius = 0.25
+		sphere.radius = 0.35
 		col.shape = sphere
 		add_child(col)
 
@@ -75,18 +85,76 @@ func _ensure_nodes() -> void:
 		var visual_root := Node3D.new()
 		visual_root.name = "VisualRoot"
 		add_child(visual_root)
-		var mesh_inst := MeshInstance3D.new()
-		mesh_inst.name = "ProjectileMesh"
-		var mesh := SphereMesh.new()
-		mesh.radius = 0.16
-		mesh.height = 0.32
-		mesh_inst.mesh = mesh
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = _get_team_color(owner_team_id)
-		mat.emission_enabled = true
-		mat.emission = mat.albedo_color
-		mesh_inst.material_override = mat
-		visual_root.add_child(mesh_inst)
+		_populate_tracer_visuals(visual_root)
+
+
+func _rebuild_visuals() -> void:
+	var visual_root: Node3D = get_node_or_null("VisualRoot") as Node3D
+	if visual_root == null:
+		return
+	for child: Node in visual_root.get_children():
+		child.queue_free()
+	_populate_tracer_visuals(visual_root)
+
+
+func _populate_tracer_visuals(visual_root: Node3D) -> void:
+	var core_radius: float = 0.24
+	var trail_len: float = 2.4
+	var trail_width: float = 0.16
+	var core_color: Color = Color(1.0, 0.95, 0.65, 1.0)
+	var trail_color: Color = _get_weapon_tracer_color(weapon_class, owner_team_id)
+
+	match weapon_class:
+		&"tank_cannon":
+			core_radius = 0.36
+			trail_len = 3.8
+			trail_width = 0.28
+		&"asv_mortar", &"breacher":
+			core_radius = 0.44
+			trail_len = 4.2
+			trail_width = 0.34
+		&"micro_missile":
+			core_radius = 0.34
+			trail_len = 3.6
+			trail_width = 0.26
+		&"autocannon":
+			core_radius = 0.22
+			trail_len = 2.6
+			trail_width = 0.16
+		_:
+			core_radius = 0.20
+			trail_len = 2.2
+			trail_width = 0.14
+
+	var core_inst := MeshInstance3D.new()
+	core_inst.name = "ProjectileCore"
+	var core_mesh := SphereMesh.new()
+	core_mesh.radius = core_radius
+	core_mesh.height = core_radius * 2.0
+	core_inst.mesh = core_mesh
+	var core_mat := StandardMaterial3D.new()
+	core_mat.albedo_color = core_color
+	core_mat.emission_enabled = true
+	core_mat.emission = core_color
+	core_mat.emission_energy_multiplier = 3.5
+	core_inst.material_override = core_mat
+	visual_root.add_child(core_inst)
+
+	# Elongated glowing tracer ribbon trailing behind the projectile (+Z in local look_at space)
+	var trail_inst := MeshInstance3D.new()
+	trail_inst.name = "TracerRibbon"
+	var trail_mesh := BoxMesh.new()
+	trail_mesh.size = Vector3(trail_width, trail_width, trail_len)
+	trail_inst.mesh = trail_mesh
+	trail_inst.position = Vector3(0.0, 0.0, trail_len * 0.5)
+	var trail_mat := StandardMaterial3D.new()
+	trail_mat.albedo_color = Color(trail_color.r, trail_color.g, trail_color.b, 0.85)
+	trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	trail_mat.emission_enabled = true
+	trail_mat.emission = trail_color
+	trail_mat.emission_energy_multiplier = 2.8
+	trail_inst.material_override = trail_mat
+	visual_root.add_child(trail_inst)
 
 
 func _configure_collision() -> void:
@@ -95,6 +163,7 @@ func _configure_collision() -> void:
 	set_collision_layer_value(DataTypes.LAYER_PROJECTILES, true)
 	set_collision_mask_value(DataTypes.LAYER_TERRAIN_GROUND, true)
 	set_collision_mask_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+	set_collision_mask_value(DataTypes.LAYER_WATER_SURFACE, true)
 	set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
 	set_collision_mask_value(DataTypes.LAYER_AIR_VEHICLES, true)
 	set_collision_mask_value(DataTypes.LAYER_WATER_VEHICLES, true)
@@ -122,7 +191,7 @@ func _handle_hit(target: Node) -> void:
 		if target_team == owner_team_id and owner_team_id != DataTypes.TEAM_NEUTRAL:
 			return
 		target.call("take_damage", damage, weapon_class, owner_player_id)
-		_impact_and_free()
+		_impact_and_free(false)
 		return
 
 	# Landmine clearing (restricted to Helicopter rounds where can_clear_mines == true).
@@ -137,7 +206,7 @@ func _handle_hit(target: Node) -> void:
 			target.call("take_damage", damage, weapon_class, owner_player_id)
 		else:
 			target.queue_free()
-		_impact_and_free()
+		_impact_and_free(false)
 		return
 
 	# Destructible structures (walls, bridges, turrets, vault doors, command core).
@@ -146,11 +215,14 @@ func _handle_hit(target: Node) -> void:
 		if _is_structure_node(target):
 			effective_damage = damage * structure_damage_multiplier
 		target.call("take_damage", effective_damage, weapon_class, owner_player_id)
-		_impact_and_free()
+		_impact_and_free(false)
 		return
 
-	# Solid terrain or indestructible wall impact.
-	_impact_and_free()
+	# Water splash vs solid terrain impact
+	var hit_water: bool = false
+	if target is CollisionObject3D:
+		hit_water = (target as CollisionObject3D).get_collision_layer_value(DataTypes.LAYER_WATER_SURFACE)
+	_impact_and_free(hit_water)
 
 
 func _is_mine_node(target: Node) -> bool:
@@ -169,18 +241,83 @@ func _is_structure_node(target: Node) -> bool:
 	return false
 
 
-func _impact_and_free() -> void:
+func _impact_and_free(is_water: bool = false) -> void:
 	_has_impacted = true
 	if is_inside_tree():
+		_spawn_impact_burst(is_water)
 		var events: Node = get_node_or_null("/root/GameEvents")
 		if events != null and events.has_signal("sfx_requested"):
 			events.emit_signal("sfx_requested", impact_sfx_key, global_position, true)
 	queue_free()
 
 
+func _spawn_impact_burst(is_water: bool) -> void:
+	var parent_node: Node = get_parent()
+	if parent_node == null or not is_inside_tree():
+		return
+	var burst := Node3D.new()
+	burst.name = &"ImpactBurstVFX"
+	burst.position = global_position
+
+	var scale_mult: float = 1.6 if weapon_class in [&"tank_cannon", &"asv_mortar", &"micro_missile"] else 0.9
+	var flash_col: Color = Color(0.75, 0.92, 1.0, 0.9) if is_water else Color(1.0, 0.62, 0.16, 0.92)
+	var puff_col: Color = Color(0.86, 0.95, 1.0, 0.65) if is_water else Color(0.28, 0.26, 0.24, 0.68)
+
+	var ring := MeshInstance3D.new()
+	var ring_mesh := CylinderMesh.new()
+	ring_mesh.top_radius = 1.35 * scale_mult
+	ring_mesh.bottom_radius = 1.55 * scale_mult
+	ring_mesh.height = 0.14
+	ring.mesh = ring_mesh
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = flash_col
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.emission_enabled = true
+	ring_mat.emission = flash_col
+	ring_mat.emission_energy_multiplier = 2.8
+	ring.material_override = ring_mat
+	burst.add_child(ring)
+
+	var puff := MeshInstance3D.new()
+	var puff_mesh := SphereMesh.new()
+	puff_mesh.radius = 0.95 * scale_mult
+	puff_mesh.height = 1.90 * scale_mult
+	puff.mesh = puff_mesh
+	puff.position = Vector3(0.0, 0.45 * scale_mult, 0.0)
+	var puff_mat := StandardMaterial3D.new()
+	puff_mat.albedo_color = puff_col
+	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff_mat.emission_enabled = not is_water
+	puff_mat.emission = Color(0.95, 0.42, 0.10, 1.0)
+	puff_mat.emission_energy_multiplier = 1.2
+	puff.material_override = puff_mat
+	burst.add_child(puff)
+
+	parent_node.add_child(burst)
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		var t: SceneTreeTimer = tree.create_timer(0.26)
+		t.timeout.connect(func() -> void:
+			if is_instance_valid(burst):
+				burst.queue_free()
+		)
+
+
+static func _get_weapon_tracer_color(w_class: StringName, tid: int) -> Color:
+	match w_class:
+		&"tank_cannon":
+			return Color(1.0, 0.72, 0.18, 1.0)
+		&"asv_mortar", &"breacher":
+			return Color(1.0, 0.36, 0.10, 1.0)
+		&"micro_missile":
+			return Color(1.0, 0.52, 0.14, 1.0)
+		_:
+			return _get_team_color(tid)
+
+
 static func _get_team_color(tid: int) -> Color:
 	if tid == DataTypes.TEAM_BLUE:
-		return Color(0.25, 0.72, 1.0)
+		return Color(0.25, 0.78, 1.0)
 	if tid == DataTypes.TEAM_RED:
 		return Color(1.0, 0.35, 0.25)
 	return Color(1.0, 0.88, 0.3)
