@@ -2,9 +2,9 @@
   "id": "tank",
   "display_name": "Main Battle Tank",
   "role_tag": "ALL-ROUNDER",
-  "weapon_summary": "360° Cannon / AA Shell",
+  "weapon_summary": "360\u00b0 Cannon / AA Shell",
   "phase": 1,
-  "hp": 120,
+  "hp": 750,
   "speed": 13.0,
   "accel": 10.0,
   "turn_rate": 105.0,
@@ -27,5 +27,7 @@
     "fire_secondary": "tank_coax_fire",
     "hit": "impact_medium",
     "destroy": "explosion_medium"
-  }
+  },
+  "armor_percent": 0.35,
+  "water_speed_multiplier": 0.0
 }

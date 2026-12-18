@@ -1,11 +1,15 @@
 extends RefCounted
 ## Milestone 2.5 unit tests covering:
-## - vision_radius schema & vehicle fuel burn bounds (150-240s active, 0 idle drain)
+## - 1000 HP scale, armor_percent, vision_radius, and fuel endurance bounds (150-240s, 0 idle)
+## - Weapon-vs-target damage matrix math (VehicleBase.compute_effective_damage)
+## - 1200 HP Flag Building gating FlagController.try_pickup
+## - Jeep water float speed multiplier (0.30) and WaterPontoonVisual toggle
+## - 1P vs 2P Split-Screen bridge destructibility (DestructibleStructure.is_invulnerable)
 ## - VehicleBase idle & ResupplyBay fuel halt
 ## - CaptureNode 25.0s uncontested hold, contest pause, Radar (48m) & Tower (30m) vision
 ## - FogOfWarManager per-team visibility hiding
 ## - AnnouncerService FIFO queue & cooldowns
-## - Required M2.5 audio_manifest.json keys (unit_lost_laugh + 7 classical war .ogg tracks)
+## - Required M2.5 audio_manifest.json keys
 
 var _passed: int = 0
 var _failed: int = 0
@@ -14,7 +18,11 @@ var _skipped: int = 0
 
 func run() -> Dictionary:
 	print("[SUITE] unit/test_capture_node_and_fow.gd")
-	_test_vehicle_vision_and_fuel_bounds()
+	_test_vehicle_1000hp_vision_and_fuel_bounds()
+	_test_weapon_damage_matrix_math()
+	_test_flag_building_1200hp_gate()
+	_test_jeep_water_float_multiplier()
+	_test_bridge_invulnerability_in_2p()
 	_test_vehicle_idle_and_bay_fuel_halt()
 	_test_capture_node_25s_and_contest()
 	_test_fog_of_war_visibility()
@@ -32,21 +40,25 @@ func _assert_true(condition: bool, label: String) -> void:
 		print("  FAIL: %s" % label)
 
 
-func _test_vehicle_vision_and_fuel_bounds() -> void:
-	var expected_vision: Dictionary = {
-		"jeep": 34.0,
-		"helicopter": 30.0,
-		"tank": 24.0,
-		"asv": 18.0,
+func _test_vehicle_1000hp_vision_and_fuel_bounds() -> void:
+	var expected: Dictionary = {
+		"jeep": {"hp": 180, "armor": 0.05, "vision": 34.0, "water": 0.30},
+		"helicopter": {"hp": 220, "armor": 0.10, "vision": 30.0, "water": 0.0},
+		"tank": {"hp": 750, "armor": 0.35, "vision": 24.0, "water": 0.0},
+		"asv": {"hp": 1000, "armor": 0.50, "vision": 18.0, "water": 0.0},
 	}
-	for vid: String in expected_vision.keys():
+	for vid: String in expected.keys():
 		var path: String = "res://data/vehicles/%s.json" % vid
 		var text: String = FileAccess.get_file_as_string(path)
 		var json := JSON.new()
 		_assert_true(json.parse(text) == OK and json.data is Dictionary, "%s.json parses cleanly" % vid)
 		var d: Dictionary = json.data
-		var vr: float = float(d.get("vision_radius", 0.0))
-		_assert_true(is_equal_approx(vr, float(expected_vision[vid])), "%s vision_radius == %.1fm" % [vid, float(expected_vision[vid])])
+		var exp: Dictionary = expected[vid]
+
+		_assert_true(int(d.get("hp", 0)) == int(exp["hp"]), "%s HP == %d (1000 HP scale)" % [vid, int(exp["hp"])])
+		_assert_true(is_equal_approx(float(d.get("armor_percent", -1.0)), float(exp["armor"])), "%s armor_percent == %.2f" % [vid, float(exp["armor"])])
+		_assert_true(is_equal_approx(float(d.get("vision_radius", 0.0)), float(exp["vision"])), "%s vision_radius == %.1fm" % [vid, float(exp["vision"])])
+		_assert_true(is_equal_approx(float(d.get("water_speed_multiplier", 0.0)), float(exp["water"])), "%s water_speed_multiplier == %.2f" % [vid, float(exp["water"])])
 
 		var fuel_max: float = float(d.get("fuel_max", 0.0))
 		var drain_move: float = float(d.get("fuel_drain_move_per_sec", 0.0))
@@ -54,6 +66,82 @@ func _test_vehicle_vision_and_fuel_bounds() -> void:
 		var endurance: float = fuel_max / maxf(drain_move, 0.0001)
 		_assert_true(endurance >= 150.0 and endurance <= 240.0, "%s active fuel endurance %.1fs in [150, 240]s" % [vid, endurance])
 		_assert_true(is_equal_approx(drain_idle, 0.0), "%s idle fuel drain == 0.0" % vid)
+
+
+func _test_weapon_damage_matrix_math() -> void:
+	# Tank cannon (100 base) vs ASV (heavy, 0.75 mult, 50% armor) = 100 * 0.75 * 0.50 = 37.5
+	var dmg_asv: float = VehicleBase.compute_effective_damage(100.0, &"tank_cannon", DataTypes.ARMOR_HEAVY, 0.50)
+	_assert_true(is_equal_approx(dmg_asv, 37.5), "Tank cannon vs ASV (50% armor) == 37.5")
+
+	# Tank cannon (100 base) vs Jeep (fragile, 1.25 mult, 5% armor) = 100 * 1.25 * 0.95 = 118.75
+	var dmg_jeep: float = VehicleBase.compute_effective_damage(100.0, &"tank_cannon", DataTypes.ARMOR_FRAGILE, 0.05)
+	_assert_true(is_equal_approx(dmg_jeep, 118.75), "Tank cannon vs Jeep (5% armor) == 118.75")
+
+	# Landmine vs Helicopter (airborne light, 0.0 mult) = 0.0
+	var dmg_heli: float = VehicleBase.compute_effective_damage(100.0, &"landmine", DataTypes.ARMOR_LIGHT, 0.10)
+	_assert_true(is_equal_approx(dmg_heli, 0.0), "Landmine vs airborne Helicopter == 0.0")
+
+
+func _test_flag_building_1200hp_gate() -> void:
+	var map_text: String = FileAccess.get_file_as_string("res://data/maps/map_01_coastal_bastion.json")
+	var json := JSON.new()
+	_assert_true(json.parse(map_text) == OK and json.data is Dictionary, "map_01_coastal_bastion.json parses cleanly")
+	var vaults: Array = (json.data as Dictionary).get("flag_vaults", [])
+	_assert_true(vaults.size() == 2, "Map defines 2 Flag Buildings")
+	for fv: Variant in vaults:
+		if fv is Dictionary:
+			_assert_true(int((fv as Dictionary).get("vault_door_hp", 0)) == 1200, "Flag Building HP == 1200")
+
+	var building := DestructibleStructure.new()
+	building.configure(&"red_flag_building", &"vault_door", DataTypes.TEAM_RED, 1200, false)
+	var flag := FlagController.new()
+	flag.configure(DataTypes.TEAM_RED, Vector3.ZERO, building)
+
+	var jeep := JeepController.new()
+	jeep.team_id = DataTypes.TEAM_BLUE
+	jeep.can_carry_flag = true
+
+	# Blocked while 1200 HP Flag Building is intact
+	_assert_true(not flag.try_pickup(jeep), "Jeep cannot pick up flag while 1200 HP Flag Building is intact")
+
+	# Destroy Flag Building with ASV 2.5x multiplier (480 base * 2.5 = 1200)
+	building.apply_damage(480.0, 2.5)
+	_assert_true(building.is_destroyed, "1200 HP Flag Building destroyed after 1200 effective damage")
+	_assert_true(flag.try_pickup(jeep), "Jeep picks up flag immediately once Flag Building is destroyed")
+
+	jeep.free()
+	flag.free()
+	building.free()
+
+
+func _test_jeep_water_float_multiplier() -> void:
+	var jeep := JeepController.new()
+	jeep.load_vehicle_data(&"jeep")
+	jeep.water_speed_multiplier = 0.30
+	jeep.stats.speed = 24.0
+
+	jeep.set_in_water(false)
+	_assert_true(is_equal_approx(jeep.get_effective_max_speed(), 24.0), "Jeep land speed == 24.0 m/s")
+
+	jeep.set_in_water(true)
+	_assert_true(is_equal_approx(jeep.get_effective_max_speed(), 7.2), "Jeep water float speed == 7.2 m/s (0.30x)")
+	jeep.free()
+
+
+func _test_bridge_invulnerability_in_2p() -> void:
+	var bridge := DestructibleStructure.new()
+	bridge.configure(&"north_bridge", &"bridge_destructible", DataTypes.TEAM_NEUTRAL, 350, false)
+
+	# 2P Split-Screen: invulnerable
+	bridge.is_invulnerable = true
+	var dealt_2p: float = bridge.apply_damage(500.0, 2.5)
+	_assert_true(is_equal_approx(dealt_2p, 0.0) and not bridge.is_destroyed, "Bridge ignores damage in 2P Split-Screen mode")
+
+	# 1P vs CPU: destructible
+	bridge.is_invulnerable = false
+	var dealt_1p: float = bridge.apply_damage(200.0, 2.5)
+	_assert_true(dealt_1p > 0.0 and bridge.is_destroyed, "Bridge takes damage and destroys in 1P vs CPU mode")
+	bridge.free()
 
 
 func _test_vehicle_idle_and_bay_fuel_halt() -> void:
@@ -68,15 +156,12 @@ func _test_vehicle_idle_and_bay_fuel_halt() -> void:
 	jeep.fuel_max = 180.0
 	jeep.fuel = 180.0
 
-	# Idle: zero fuel drain
 	jeep._update_fuel(10.0, Vector2.ZERO)
 	_assert_true(is_equal_approx(jeep.fuel, 180.0), "VehicleBase stops draining fuel while idle")
 
-	# Moving: drains strictly by drain_rate * delta
 	jeep._update_fuel(5.0, Vector2(0.0, 1.0))
 	_assert_true(is_equal_approx(jeep.fuel, 175.0), "VehicleBase drains fuel * delta when actively moving")
 
-	# Parked on ResupplyBay: zero drain even with move input
 	jeep.is_on_resupply_bay = true
 	jeep._update_fuel(5.0, Vector2(0.0, 1.0))
 	_assert_true(is_equal_approx(jeep.fuel, 175.0), "VehicleBase halts fuel drain while on ResupplyBay")
@@ -94,17 +179,14 @@ func _test_capture_node_25s_and_contest() -> void:
 	_assert_true(radar.owner_team_id == DataTypes.TEAM_NEUTRAL, "CaptureNode starts neutral")
 	_assert_true(is_equal_approx(radar.get_effective_vision_radius(), 0.0), "Neutral Radar grants 0m vision before capture")
 
-	# Hold uncontested for 10s
 	radar.step_capture(10.0, [DataTypes.TEAM_BLUE])
 	_assert_true(is_equal_approx(radar.capture_progress_sec, 10.0), "10s uncontested Blue hold sets progress to 10s")
 	_assert_true(radar.owner_team_id == DataTypes.TEAM_NEUTRAL, "Node not yet captured at 10s / 25s")
 
-	# Contest (Blue + Red together) pauses progress
 	radar.step_capture(5.0, [DataTypes.TEAM_BLUE, DataTypes.TEAM_RED])
 	_assert_true(radar.is_contested, "Presence of both teams marks CaptureNode contested")
 	_assert_true(is_equal_approx(radar.capture_progress_sec, 10.0), "Contested CaptureNode pauses progress at 10s")
 
-	# Resume uncontested for remaining 15s -> captured!
 	radar.step_capture(15.0, [DataTypes.TEAM_BLUE])
 	_assert_true(not radar.is_contested, "Uncontested hold clears contested state")
 	_assert_true(radar.owner_team_id == DataTypes.TEAM_BLUE, "25.0s total uncontested hold captures Radar for Blue")
@@ -154,6 +236,7 @@ func _test_m25_audio_manifest_keys() -> void:
 		"music_heli_raid",
 		"music_flag_carrier",
 		"music_overtime",
+		"voice_flag_building_destroyed",
 		"voice_radar_captured",
 		"voice_tower_captured",
 	]:

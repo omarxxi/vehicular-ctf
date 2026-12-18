@@ -145,8 +145,15 @@ func _connect_game_events() -> void:
 		events.connect(&"flag_state_changed", _on_flag_state_changed)
 	if events.has_signal(&"capture_node_changed") and not events.is_connected(&"capture_node_changed", _on_capture_node_changed):
 		events.connect(&"capture_node_changed", _on_capture_node_changed)
+	if events.has_signal(&"structure_destroyed") and not events.is_connected(&"structure_destroyed", _on_structure_destroyed):
+		events.connect(&"structure_destroyed", _on_structure_destroyed)
 	if events.has_signal(&"announcer_callout") and not events.is_connected(&"announcer_callout", _on_announcer_callout):
 		events.connect(&"announcer_callout", _on_announcer_callout)
+
+
+func _on_structure_destroyed(_structure_id: StringName, structure_type: StringName, _team_id: int, _world_pos: Vector3) -> void:
+	if structure_type == &"vault_door" or structure_type == &"flag_building":
+		enqueue_callout(&"voice_flag_building_destroyed", "[COMMAND] FLAG BUILDING DESTROYED — FLAG EXPOSED")
 
 
 func _on_flag_state_changed(_team_id: int, new_state: StringName, _carrier_id: int, _world_pos: Vector3) -> void:

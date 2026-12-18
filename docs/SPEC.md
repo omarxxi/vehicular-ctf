@@ -38,7 +38,8 @@ DROPPED --[enemy Jeep touches dropped flag]-->  CARRIED
 DROPPED --[owning team vehicle touches OR 15.0s drop timer expires]-->  RETURNED  -->  VAULT
 ```
 
-- **Vault Unlock Rule:** The enemy Flag Vault is protected by a destructible Vault Bunker/Door (`structure_type = "vault_door"`). Until the vault door is destroyed, the flag cannot be picked up. After a `SCORED` reset, the vault door remains open (MVP) or regenerates at 50% HP (configurable).
+- **Flag Building Rule (ADR-001):** Each team's flag is locked inside a destructible **`1200 HP` Flag Building** (`structure_type = "vault_door"` / `"flag_building"`). Destroying that building exposes the flag so **only the enemy Jeep** (`can_carry_flag = true`) can pick it up and return it.
+- **Bridge Destruction Rule:** Enabled in **`1P vs CPU`** (strategic route denial), disabled (`is_invulnerable = true`) in **`2P Split-Screen`** so local PvP stays fast and fun.
 - **Capture Requirement:** A team can score with the enemy flag even if their own flag is currently `DROPPED` or `CARRIED` (configurable `require_home_flag = false` in MVP to keep pace fast and arcade-like).
 
 ### 1.3 Win / Loss Conditions
@@ -51,25 +52,28 @@ DROPPED --[owning team vehicle touches OR 15.0s drop timer expires]-->  RETURNED
 
 ---
 
-## 2. Strict Role Asymmetry — MVP 4-Unit Roster
+## 2. Strict Role Asymmetry — MVP 4-Unit Roster (1000 HP Scale)
 
-Every MVP vehicle has a **non-overlapping tactical job**. No unit can do everything.
+Every MVP vehicle has a **non-overlapping tactical job** using the unified **1000 HP reference scale**, percentage armor mitigation, and per-vehicle Fog of War `vision_radius`.
 
-| Vehicle ID | Domain | Speed | Armor / HP | Primary Weapon | Secondary / Special | Hard Asymmetry Rule |
-| --- | --- | --- | --- | --- | --- | --- |
-| **`jeep`** | `ground` | **Fastest** (`24.0 m/s`) | **Fragile — 1-Hit** (`1 HP`) | Light MG (fast fire, minimal armor/structure dmg) | Horn / Turbo Boost (short speed burst, burns extra fuel) | **ONLY unit allowed to pick up, carry, and score the enemy flag** (`can_carry_flag = true`). Dies to any single weapon hit or landmine. |
-| **`tank`** | `ground` | Moderate (`13.0 m/s`) | Medium (`120 HP`) | 360° Independent Turret Cannon (high direct damage vs. ground & low-flying air) | Coaxial Burst / Shell Arc (anti-air lead shot) | All-rounder combatant. Independent turret rotation decoupled from hull steering; effective against both ground vehicles and helicopters. Cannot carry flag; cannot detect/clear mines safely. |
-| **`asv`** | `ground` | **Slowest** (`9.0 m/s`) | **Heaviest** (`220 HP`) | Heavy Siege Mortar / Breacher Cannon (2.5× structural damage vs. walls, bridges, turrets, bunkers) | **Deploy Landmine** (drops armed ground mine behind chassis; max 6 active per team) | Heavy breacher and area-denial minelayer. Slow turn rate; vulnerable to Helicopter kiting. Cannot carry flag; cannot clear enemy mines. |
-| **`helicopter`** | `air` | Fast Air Strafer (`20.0 m/s`, omnidirectional strafe) | Fragile-Light (`55 HP`) | Nose Autocannon (rapid light rounds, destroys mines & soft targets) | Anti-Ground Micro-Missiles (burst of 2, moderate damage, limited ammo) | **ONLY unit allowed to detect (visual pulse + HUD indicator), target, and shoot/clear landmines** (`can_clear_mines = true`). Flies over water channels and low walls; vulnerable to Tank turret fire and base AA turrets. Cannot carry flag. |
+| Vehicle ID | Domain | Speed | HP / Armor % | Vision | Primary Weapon | Secondary / Special | Hard Asymmetry Rule |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **`jeep`** | `ground` (+ water float) | **Fastest** (`24.0 m/s`; `0.30x` float in water) | **180 HP / 5%** (`fragile`) | **34.0m** | Light MG | Turbo Boost | **ONLY unit allowed to pick up, carry, and score the enemy flag** (`can_carry_flag = true`). Crosses deep water at `30%` speed (`water_speed_multiplier = 0.30`). |
+| **`helicopter`** | `air` | Fast Air Strafer (`20.0 m/s`) | **220 HP / 10%** (`light`) | **30.0m** | Mine-Clear Autocannon | Anti-Ground Micro-Missiles | **ONLY unit allowed to detect, target, and shoot/clear landmines** (`can_clear_mines = true`). Flies over water & low walls; crashes on 0 fuel. |
+| **`tank`** | `ground` | Moderate (`13.0 m/s`) | **750 HP / 35%** (`medium`) | **24.0m** | 360° Independent Turret Cannon | Elevated Anti-Air Shell | All-rounder combatant; independent turret rotation decoupled from hull steering; effective vs. ground & air. |
+| **`asv`** | `ground` | **Slowest** (`9.0 m/s`) | **1000 HP / 50%** (`heavy`) | **18.0m** | Heavy Siege Mortar (`2.5x` vs. structures) | **Deploy Landmine** (max 6 active/team) | Heaviest armor & primary Flag Building / wall breacher; narrowest vision radius. |
 
-### 2.1 Damage & Armor Multipliers (MVP Baseline)
-| Weapon Class | vs. `fragile` (Jeep) | vs. `light` (Heli) | vs. `medium` (Tank) | vs. `heavy` (ASV) | vs. Structures (Walls/Bridges/Bunkers) |
+### 2.1 Damage & Armor Multipliers (`effective = base * mult * (1.0 - armor_percent)`)
+| Weapon Class | vs. `fragile` (Jeep, 5%) | vs. `light` (Heli, 10%) | vs. `medium` (Tank, 35%) | vs. `heavy` (ASV, 50%) | vs. Structures (Flag Bldg / Walls / Bridges) |
 | --- | --- | --- | --- | --- | --- |
-| Light MG / Autocannon | `1.0x` (instant kill) | `1.0x` | `0.35x` | `0.2x` | `0.15x` |
-| Tank Cannon | `1.0x` (instant kill) | `1.25x` | `1.0x` | `0.75x` | `1.0x` |
-| ASV Breacher / Mortar | `1.0x` (instant kill) | `0.5x` | `1.0x` | `0.85x` | **`2.5x`** |
-| Micro-Missiles (Heli) | `1.0x` (instant kill) | `0.75x` | `0.85x` | `0.65x` | `1.0x` |
-| Landmine | `1.0x` (instant kill) | `0.0x` (airborne) | `1.0x` (`65 dmg`) | `0.75x` (`50 dmg`) | `0.0x` |
+| Light MG / Autocannon | `1.0x` | `1.0x` | `0.35x` | `0.20x` | `0.15x` |
+| Tank Cannon | `1.25x` | `1.25x` | `1.0x` | `0.75x` | `1.0x` |
+| ASV Breacher / Mortar | `1.15x` | `0.50x` | `1.0x` | `0.85x` | **`2.5x`** |
+| Micro-Missiles (Heli) | `1.15x` | `0.75x` | `0.85x` | `0.65x` | `1.0x` |
+| Landmine | `1.50x` | `0.0x` (airborne) | `1.0x` | `0.75x` | `0.0x` |
+
+### 2.2 Reserved Contract for Milestone 3 — Driver Bailout
+- Ejected driver has **`1 HP`**, can capture neutral Radar/Firing Towers (`25.0s` hold) and enter friendly Home Base Bays, and **strictly cannot carry the flag** (`can_carry_flag = false`).
 
 ---
 

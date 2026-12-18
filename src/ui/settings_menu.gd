@@ -271,6 +271,24 @@ func _build_video_tab() -> void:
 
 
 func _build_sound_tab() -> void:
+	var mode_row := HBoxContainer.new()
+	_content_container.add_child(mode_row)
+	var mode_lbl := Label.new()
+	mode_lbl.text = "MUSIC MODE"
+	mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_row.add_child(mode_lbl)
+	var mode_opt := OptionButton.new()
+	mode_opt.custom_minimum_size = Vector2(220.0, 34.0)
+	for m: String in SettingsManager.MUSIC_MODES:
+		mode_opt.add_item(m)
+	mode_opt.selected = SettingsManager.music_mode_index
+	mode_opt.item_selected.connect(func(idx: int) -> void:
+		SettingsManager.music_mode_index = idx
+		SettingsManager.apply_audio()
+		SettingsManager.save_settings()
+	)
+	mode_row.add_child(mode_opt)
+
 	for bus_name: String in SettingsManager.AUDIO_BUSES:
 		var row := HBoxContainer.new()
 		_content_container.add_child(row)
@@ -305,19 +323,19 @@ func _build_help_tab() -> void:
 	var guide := Label.new()
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	guide.text = (
-		"TACTICAL FIELD MANUAL // VEHICULAR CTF\n\n"
+		"TACTICAL FIELD MANUAL // VEHICULAR CTF (1000 HP SCALE)\n\n"
 		+ "1. UNIT ROLES (STRICT ASYMMETRY)\n"
-		+ "  • [1] RECON JEEP (FLAG CARRIER): Fastest ground scout (34m vision), 1-hit fragile armor. ONLY unit that can pick up, carry, and score the enemy flag.\n"
-		+ "  • [2] MAIN BATTLE TANK (ALL-ROUNDER): Independent 360° turret cannon, hits ground & air (24m vision).\n"
-		+ "  • [3] HEAVY BREACHER ASV (BREACHER): Heaviest armor, 2.5x structural mortar vs walls/bridges/vaults, deploys landmines (18m vision).\n"
-		+ "  • [4] ATTACK HELICOPTER (MINE CLEARER): Fast air strafer (30m vision). ONLY unit that detects and shoots landmines.\n\n"
-		+ "2. FOG OF WAR & 25-SECOND NEUTRAL OBJECTIVES\n"
-		+ "  • Enemy units and mines outside friendly vision circles are concealed by Fog of War.\n"
-		+ "  • Hold the CENTRAL RADAR uncontested for 25s to unlock 48m vision radius across mid-map.\n"
-		+ "  • Hold NORTH or SOUTH FIRING TOWERS for 25s to gain 30m vision and automated defensive fire.\n\n"
-		+ "3. FLAG & RESUPPLY RULES\n"
-		+ "  • Breach the enemy Vault Door before sending a Jeep to grab the flag and sprint back to your Capture Pad.\n"
-		+ "  • Fuel stops draining while idle or parked on your Home Base Resupply Bay. Press [E] or [B] at base to open the Vehicle Bay."
+		+ "  • [1] RECON JEEP (FLAG CARRIER): 180 HP / 5% armor, 34m vision, fastest scout. ONLY unit that can carry the flag. Floats across deep water at 30% speed.\n"
+		+ "  • [2] MAIN BATTLE TANK (ALL-ROUNDER): 750 HP / 35% armor, 24m vision. Independent 360° turret cannon hitting ground & air.\n"
+		+ "  • [3] HEAVY BREACHER ASV (BREACHER): 1000 HP / 50% armor, 18m vision. 2.5x structural mortar vs Flag Buildings/walls/bridges + deploys landmines.\n"
+		+ "  • [4] ATTACK HELICOPTER (MINE CLEARER): 220 HP / 10% armor, 30m vision. ONLY unit that detects and clears landmines.\n\n"
+		+ "2. FLAG BUILDING, FOG OF WAR & 25s NEUTRAL NODES\n"
+		+ "  • Destroy the enemy 1200 HP Flag Building first to expose their flag for your Jeep.\n"
+		+ "  • Enemy units & mines outside friendly vision circles are hidden by Fog of War.\n"
+		+ "  • Hold CENTRAL RADAR uncontested for 25s for 48m vision; hold NORTH/SOUTH TOWERS for 25s for 30m vision + auto-fire.\n\n"
+		+ "3. BRIDGES & RESUPPLY\n"
+		+ "  • Bridges are destructible in 1P vs CPU and protected in 2P Split-Screen for fast PvP.\n"
+		+ "  • Fuel never drains while idle or on a Resupply Bay. Press [E] at base or [B] for Quick Bay."
 	)
 	_content_container.add_child(guide)
 

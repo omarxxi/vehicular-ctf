@@ -25,6 +25,8 @@ var can_carry_flag: bool = false
 var can_clear_mines: bool = false
 var domain: StringName = DataTypes.DOMAIN_GROUND
 var armor_class: StringName = DataTypes.ARMOR_FRAGILE
+var armor_percent: float = 0.05
+var water_speed_multiplier: float = 0.0
 var structure_damage_multiplier: float = 1.0
 var vision_radius: float = 24.0
 
@@ -83,6 +85,8 @@ func load_vehicle_data(id: StringName = &"") -> void:
 	can_clear_mines = stats.can_clear_mines
 	domain = stats.domain if stats.domain != &"" else DataTypes.DOMAIN_GROUND
 	armor_class = stats.armor_class if stats.armor_class != &"" else DataTypes.ARMOR_FRAGILE
+	armor_percent = clampf(stats.armor_percent, 0.0, 0.90)
+	water_speed_multiplier = clampf(stats.water_speed_multiplier, 0.0, 1.0)
 	structure_damage_multiplier = stats.structure_damage_multiplier if stats.structure_damage_multiplier > 0.0 else 1.0
 	vision_radius = stats.vision_radius if stats.vision_radius > 0.0 else 24.0
 
@@ -145,13 +149,9 @@ func take_damage(amount: float, weapon_class: StringName = &"default", killer_id
 	if is_destroyed or is_in_bay or amount <= 0.0:
 		return 0.0
 
-	var mult: float = get_damage_multiplier(weapon_class, armor_class)
-	if mult <= 0.0:
+	var final_damage: float = compute_effective_damage(amount, weapon_class, armor_class, armor_percent)
+	if final_damage <= 0.0:
 		return 0.0
-
-	var final_damage: float = amount * mult
-	if armor_class == DataTypes.ARMOR_FRAGILE:
-		final_damage = maxf(final_damage, hp)
 
 	hp = maxf(0.0, hp - final_damage)
 	if hp <= 0.0:
@@ -194,6 +194,19 @@ func request_bay_action(action: StringName) -> void:
 		events.emit_signal("vehicle_bay_requested", player_id, team_id, action)
 
 
+static func compute_effective_damage(
+	base_amount: float,
+	weapon_class: StringName,
+	target_armor_class: StringName,
+	target_armor_percent: float = 0.0
+) -> float:
+	if base_amount <= 0.0:
+		return 0.0
+	var mult: float = get_damage_multiplier(weapon_class, target_armor_class)
+	var mitigation: float = 1.0 - clampf(target_armor_percent, 0.0, 0.90)
+	return base_amount * mult * mitigation
+
+
 static func get_damage_multiplier(weapon_class: StringName, target_armor: StringName) -> float:
 	match weapon_class:
 		&"light_mg", &"autocannon":
@@ -203,27 +216,29 @@ static func get_damage_multiplier(weapon_class: StringName, target_armor: String
 				DataTypes.ARMOR_MEDIUM:
 					return 0.35
 				DataTypes.ARMOR_HEAVY:
-					return 0.2
+					return 0.20
 		&"tank_cannon":
 			match target_armor:
-				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_MEDIUM:
-					return 1.0
-				DataTypes.ARMOR_LIGHT:
+				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_LIGHT:
 					return 1.25
+				DataTypes.ARMOR_MEDIUM:
+					return 1.0
 				DataTypes.ARMOR_HEAVY:
 					return 0.75
 		&"asv_mortar", &"breacher":
 			match target_armor:
-				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_MEDIUM:
-					return 1.0
+				DataTypes.ARMOR_FRAGILE:
+					return 1.15
 				DataTypes.ARMOR_LIGHT:
-					return 0.5
+					return 0.50
+				DataTypes.ARMOR_MEDIUM:
+					return 1.0
 				DataTypes.ARMOR_HEAVY:
 					return 0.85
 		&"micro_missile":
 			match target_armor:
 				DataTypes.ARMOR_FRAGILE:
-					return 1.0
+					return 1.15
 				DataTypes.ARMOR_LIGHT:
 					return 0.75
 				DataTypes.ARMOR_MEDIUM:
@@ -232,10 +247,12 @@ static func get_damage_multiplier(weapon_class: StringName, target_armor: String
 					return 0.65
 		&"landmine":
 			match target_armor:
-				DataTypes.ARMOR_FRAGILE, DataTypes.ARMOR_MEDIUM:
-					return 1.0
+				DataTypes.ARMOR_FRAGILE:
+					return 1.50
 				DataTypes.ARMOR_LIGHT:
 					return 0.0
+				DataTypes.ARMOR_MEDIUM:
+					return 1.0
 				DataTypes.ARMOR_HEAVY:
 					return 0.75
 	return 1.0

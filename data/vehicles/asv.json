@@ -4,7 +4,7 @@
   "role_tag": "BREACHER",
   "weapon_summary": "2.5x Siege Mortar / Landmines",
   "phase": 1,
-  "hp": 220,
+  "hp": 1000,
   "speed": 9.0,
   "accel": 6.5,
   "turn_rate": 75.0,
@@ -26,5 +26,7 @@
     "fire_secondary": "asv_mine_deploy",
     "hit": "impact_heavy",
     "destroy": "explosion_large"
-  }
+  },
+  "armor_percent": 0.5,
+  "water_speed_multiplier": 0.0
 }

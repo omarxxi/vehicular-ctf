@@ -4,7 +4,7 @@
   "role_tag": "MINE CLEARER",
   "weapon_summary": "Mine-Clear Autocannon / Missiles",
   "phase": 1,
-  "hp": 55,
+  "hp": 220,
   "speed": 20.0,
   "accel": 16.0,
   "turn_rate": 190.0,
@@ -26,5 +26,7 @@
     "fire_secondary": "heli_missile_fire",
     "hit": "impact_light",
     "destroy": "explosion_medium"
-  }
+  },
+  "armor_percent": 0.1,
+  "water_speed_multiplier": 0.0
 }

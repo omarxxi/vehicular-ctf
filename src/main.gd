@@ -141,6 +141,8 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		push_error("MainMatchScene: Failed to build map '%s'." % str(target_map))
 		_show_launch_menu()
 		return false
+	# ADR-001: Bridge destruction enabled in 1P vs CPU, disabled in 2P Split-Screen
+	map_builder.set_bridges_destructible(not _is_split_screen)
 
 	# 2. Initialize MatchController and wire FlagControllers
 	match_controller = MatchController.new()
@@ -221,6 +223,8 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		bay_ui.player_id = p_idx
 		bay_ui.team_id = team_id
 		bay_ui.vehicle_selected.connect(_on_bay_vehicle_selected)
+		bay_ui.bay_opened.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(false))
+		bay_ui.bay_closed.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(true))
 		layer.add_child(bay_ui)
 		_player_bays[p_idx] = bay_ui
 		bay_ui.open_bay(p_idx, team_id)
@@ -597,12 +601,29 @@ func _update_dynamic_music() -> void:
 
 
 func _play_music_track(track_key: StringName) -> void:
+	var mode: String = SettingsManager.get_music_mode()
+	if mode == "OFF":
+		_current_music_key = &""
+		var audio_off := get_node_or_null("/root/AudioManager")
+		if audio_off != null and audio_off.has_method("stop_music"):
+			audio_off.call("stop_music")
+		return
 	if _current_music_key == track_key:
 		return
 	_current_music_key = track_key
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("play_music"):
 		audio.call("play_music", track_key)
+	# In TACTICAL CUES mode, schedule stinger stop after 12s so SFX/Voice stay clear
+	if mode == "TACTICAL CUES" and is_inside_tree() and track_key != &"music_menu":
+		var cue_key: StringName = track_key
+		var timer := get_tree().create_timer(12.0)
+		timer.timeout.connect(func() -> void:
+			if _current_music_key == cue_key and SettingsManager.get_music_mode() == "TACTICAL CUES":
+				var a := get_node_or_null("/root/AudioManager")
+				if a != null and a.has_method("stop_music"):
+					a.call("stop_music")
+		)
 
 
 # ------------------------------------------------------------------------------

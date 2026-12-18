@@ -512,6 +512,13 @@
       "volume_db": 0.0,
       "max_distance": 0.0,
       "loop": false
+    },
+    "voice_flag_building_destroyed": {
+      "path": "res://assets/audio/voice/voice_flag_building_destroyed.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
     }
   }
 }

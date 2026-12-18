@@ -32,19 +32,27 @@ const LAYER_PROJECTILES: int = 7
 const LAYER_MINES: int = 8
 const LAYER_TRIGGERS: int = 9
 
+## Reserved Milestone 3 Driver Bailout contract (ADR-001)
+const DRIVER_BAILOUT_HP: int = 1
+const DRIVER_CAN_CARRY_FLAG: bool = false
+const DRIVER_CAN_CAPTURE_NODES: bool = true
+const DRIVER_CAN_ENTER_BAY: bool = true
+
 
 class VehicleData extends RefCounted:
 	var id: StringName = &""
 	var display_name: String = ""
 	var phase: int = 1
-	var hp: int = 1
+	var hp: int = 180
 	var speed: float = 0.0
 	var accel: float = 0.0
 	var turn_rate: float = 0.0
 	var armor_class: StringName = &"fragile"
+	var armor_percent: float = 0.05
+	var water_speed_multiplier: float = 0.0
 	var can_carry_flag: bool = false
 	var can_clear_mines: bool = false
-	var fuel_max: float = 100.0
+	var fuel_max: float = 180.0
 	var fuel_drain_move_per_sec: float = 1.0
 	var fuel_drain_idle_per_sec: float = 0.0
 	var vision_radius: float = 24.0
@@ -65,11 +73,13 @@ class VehicleData extends RefCounted:
 		v.id = StringName(str(d.get("id", "")))
 		v.display_name = str(d.get("display_name", ""))
 		v.phase = int(d.get("phase", 1))
-		v.hp = int(d.get("hp", 1))
+		v.hp = int(d.get("hp", 180))
 		v.speed = float(d.get("speed", 0.0))
 		v.accel = float(d.get("accel", 0.0))
 		v.turn_rate = float(d.get("turn_rate", 0.0))
 		v.armor_class = StringName(str(d.get("armor_class", "fragile")))
+		v.armor_percent = clampf(float(d.get("armor_percent", 0.0)), 0.0, 0.90)
+		v.water_speed_multiplier = clampf(float(d.get("water_speed_multiplier", 0.0)), 0.0, 1.0)
 		v.can_carry_flag = bool(d.get("can_carry_flag", false))
 		v.can_clear_mines = bool(d.get("can_clear_mines", false))
 		v.fuel_max = float(d.get("fuel_max", 180.0))

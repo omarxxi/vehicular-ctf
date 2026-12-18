@@ -55,7 +55,8 @@ Legend:
 ### 2.3 Key Gameplay Flows
 - **ASV & Tank Role:** Push across North or South Bridge, destroy opposing bridge turrets, breach `D-WALL` and `VAULT` door, or mine the enemy's favored bridge to trap their returning Jeep.
 - **Helicopter Role:** Fly directly across the deep-water strait to scout, clear ASV landmines off both bridges, and harass enemy Tanks.
-- **Bridge Destruction Gamble:** Destroying a bridge forces enemy ground units onto the remaining bridge (creating a deadly minefield choke). If *both* bridges are destroyed, a secondary **shallow-ford coastal causeway** at the far north/south edges (`y = 2` and `y = 29`, `1` tile wide, slow terrain) remains passable so matches can never soft-lock!
+- **Bridge Destruction Rule:** In **`1P vs CPU`**, both bridges are destructible (`350 HP` each) for strategic route denial (with north/south coastal fords and Jeep `0.30x` water float preventing soft-locks). In **`2P Split-Screen`**, bridge destruction is **disabled** (`is_invulnerable = true`) so local PvP stays fast and fluid.
+- **1200 HP Flag Building:** Each team's flag is locked inside a **`1200 HP` destructible Flag Building**; destroying it exposes the flag for enemy Jeep pickup.
 
 ---
 

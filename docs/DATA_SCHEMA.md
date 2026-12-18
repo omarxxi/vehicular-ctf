@@ -12,11 +12,13 @@ All gameplay balancing, map layouts, and audio mappings live in plain-text JSON 
 | `id` | `string` | Yes | Unique vehicle identifier (`jeep`, `tank`, `asv`, `helicopter`, or Phase 2 IDs). |
 | `display_name` | `string` | Yes | Player-facing label shown in the Vehicle Bay UI. |
 | `phase` | `int` | Yes | `1` (MVP) or `2` (Expansion). |
-| `hp` | `int` | Yes | Maximum hit points (`1` for Jeep 1-hit armor). |
+| `hp` | `int` | Yes | Maximum hit points on the 1000 HP reference scale (`jeep: 180`, `helicopter: 220`, `tank: 750`, `asv: 1000`). |
 | `speed` | `float` | Yes | Maximum movement speed in `m/s`. |
 | `accel` | `float` | Yes | Acceleration rate in `m/s²`. |
 | `turn_rate` | `float` | Yes | Hull turning speed in `deg/s` (or yaw rate for Helicopter). |
 | `armor_class` | `string` | Yes | Enum: `"fragile"`, `"light"`, `"medium"`, `"heavy"`. |
+| `armor_percent` | `float` | Yes | Fractional armor mitigation in `[0.0, 0.9]` (`jeep: 0.05`, `helicopter: 0.10`, `tank: 0.35`, `asv: 0.50`). |
+| `water_speed_multiplier` | `float` | No | Optional water float speed multiplier (`0.30` for `jeep` = 70% slower in deep water; `0.0` for non-floating ground units). |
 | `can_carry_flag` | `bool` | Yes | Must be `true` **only** for `jeep`. |
 | `can_clear_mines` | `bool` | Yes | Must be `true` **only** for `helicopter`. |
 | `fuel_max` | `float` | Yes | Maximum fuel units (rebalanced for 150–240s active movement). |
