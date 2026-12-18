@@ -182,7 +182,7 @@ static func compute_mouse_aim_direction(
 	mouse_pos: Vector2,
 	plane_y: float = 0.0
 ) -> Vector3:
-	if camera == null or not is_instance_valid(camera):
+	if camera == null or not is_instance_valid(camera) or not camera.is_inside_tree():
 		return Vector3.ZERO
 	var ray_origin: Vector3 = camera.project_ray_origin(mouse_pos)
 	var ray_dir: Vector3 = camera.project_ray_normal(mouse_pos)

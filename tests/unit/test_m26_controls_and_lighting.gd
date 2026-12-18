@@ -21,12 +21,12 @@ func run() -> Dictionary:
 
 
 func _test_gamepad_device_separation() -> void:
-	VehicleInput.reset_to_defaults()
+	VehicleInput.reset_to_defaults(false)
 
 	var p1_gamepad_count: int = 0
 	var p1_bad_device: bool = false
-	for base_action: StringName in VehicleInput.BASE_ACTIONS:
-		var act: StringName = VehicleInput.action_name(0, base_action)
+	for base_action: StringName in VehicleInput.PLAYER_ACTIONS:
+		var act: StringName = VehicleInput.get_player_action_name(0, base_action)
 		for ev: InputEvent in InputMap.action_get_events(act):
 			if ev is InputEventJoypadMotion or ev is InputEventJoypadButton:
 				p1_gamepad_count += 1
@@ -39,8 +39,8 @@ func _test_gamepad_device_separation() -> void:
 	var p2_gamepad_count: int = 0
 	var p2_uses_dev0: bool = false
 	var p2_bad_device: bool = false
-	for base_action: StringName in VehicleInput.BASE_ACTIONS:
-		var act: StringName = VehicleInput.action_name(1, base_action)
+	for base_action: StringName in VehicleInput.PLAYER_ACTIONS:
+		var act: StringName = VehicleInput.get_player_action_name(1, base_action)
 		for ev: InputEvent in InputMap.action_get_events(act):
 			if ev is InputEventJoypadMotion or ev is InputEventJoypadButton:
 				p2_gamepad_count += 1
@@ -55,7 +55,7 @@ func _test_gamepad_device_separation() -> void:
 
 
 func _test_shared_keyboard_and_mouse_aim() -> void:
-	VehicleInput.reset_to_defaults()
+	VehicleInput.reset_to_defaults(false)
 
 	# Verify 1P Mouse fire bindings
 	var has_lmb: bool = false
@@ -71,8 +71,8 @@ func _test_shared_keyboard_and_mouse_aim() -> void:
 
 	# Verify zero keyboard physical_keycode overlap between P1 and P2
 	var p1_keys: Dictionary = {}
-	for base_action: StringName in VehicleInput.BASE_ACTIONS:
-		var act: StringName = VehicleInput.action_name(0, base_action)
+	for base_action: StringName in VehicleInput.PLAYER_ACTIONS:
+		var act: StringName = VehicleInput.get_player_action_name(0, base_action)
 		for ev: InputEvent in InputMap.action_get_events(act):
 			if ev is InputEventKey:
 				var k := ev as InputEventKey
@@ -82,8 +82,8 @@ func _test_shared_keyboard_and_mouse_aim() -> void:
 
 	var overlap_found: bool = false
 	var overlap_detail: String = ""
-	for base_action: StringName in VehicleInput.BASE_ACTIONS:
-		var act: StringName = VehicleInput.action_name(1, base_action)
+	for base_action: StringName in VehicleInput.PLAYER_ACTIONS:
+		var act: StringName = VehicleInput.get_player_action_name(1, base_action)
 		for ev: InputEvent in InputMap.action_get_events(act):
 			if ev is InputEventKey:
 				var k := ev as InputEventKey
@@ -98,8 +98,8 @@ func _test_shared_keyboard_and_mouse_aim() -> void:
 	var cam := Camera3D.new()
 	cam.position = Vector3(0.0, 30.0, 20.0)
 	cam.look_at_from_position(Vector3(0.0, 30.0, 20.0), Vector3(0.0, 0.0, 0.0), Vector3.UP)
-	# Headless Camera3D without a viewport returns Vector3.ZERO cleanly (no crash)
-	var dir: Vector3 = VehicleInput.compute_mouse_aim_direction(cam, Vector3.ZERO)
+	# Detached Camera3D returns Vector3.ZERO cleanly (no crash)
+	var dir: Vector3 = VehicleInput.compute_mouse_aim_direction(cam, Vector3.ZERO, Vector2(640.0, 360.0), 0.0)
 	_assert_true(dir == Vector3.ZERO or is_equal_approx(dir.y, 0.0), "compute_mouse_aim_direction handles headless camera safely without errors")
 	cam.free()
 
