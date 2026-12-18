@@ -102,10 +102,10 @@ func _test_jeep_abyss_clamp_and_mouse_aim() -> void:
 	_assert_true(is_equal_approx(jeep.velocity.y, 0.0), "Jeep abyss clamp zeroes downward velocity")
 
 	# 2. Verify pontoon visual is off when not in water (e.g., on intact bridge/land)
-	jeep.is_in_water = false
+	jeep.set_in_water(false)
 	var pontoon := jeep.get_node_or_null("VisualRoot/WaterPontoonVisual") as Node3D
 	_assert_true(pontoon != null and not pontoon.visible, "Jeep WaterPontoonVisual stays hidden on bridges/land")
-	_assert_true(jeep.ground_support_probe != null, "Jeep has GroundSupportProbe to detect bridges before deep water")
+	_assert_true(jeep.get_node_or_null("GroundSupportProbe") != null, "Jeep has GroundSupportProbe to detect bridges before deep water")
 
 	# 3. Verify Jeep mouse-aim consistency updates _last_aim_dir
 	jeep.use_mouse_aim = true
