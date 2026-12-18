@@ -76,6 +76,23 @@ func set_vault_door(door: DestructibleStructure) -> void:
 		vault_door_intact = false
 
 
+var _banner_anim_time: float = 0.0
+
+
+func _process(delta: float) -> void:
+	var vr: Node3D = get_node_or_null("VisualRoot") as Node3D
+	if vr == null:
+		return
+	var unlocked: bool = is_vault_unlocked() or state != DataTypes.FLAG_VAULT
+	vr.visible = unlocked
+	if unlocked:
+		_banner_anim_time += delta * 4.5
+		var banner: Node3D = vr.get_node_or_null("FlagBanner") as Node3D
+		if banner != null:
+			banner.rotation.y = sin(_banner_anim_time) * 0.28
+			banner.position.y = 4.9 + sin(_banner_anim_time * 1.4) * 0.18
+
+
 func is_vault_unlocked() -> bool:
 	if vault_door != null and is_instance_valid(vault_door):
 		return vault_door.is_destroyed

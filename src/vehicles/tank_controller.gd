@@ -3,8 +3,8 @@ extends VehicleBase
 ## Battle Tank controller: all-rounder combatant with hull steering decoupled
 ## from an independent 360-degree TurretPivot capable of engaging ground and air targets.
 
-const DEFAULT_TURRET_TURN_RATE_DEG: float = 75.0
-const MAX_TURRET_TURN_RATE_DEG: float = 85.0
+const DEFAULT_TURRET_TURN_RATE_DEG: float = 50.0
+const MAX_TURRET_TURN_RATE_DEG: float = 50.0
 
 var turret_pivot: Node3D = null
 var _turret_visual_pivot: Node3D = null
@@ -13,21 +13,21 @@ var turret_turn_rate_deg: float = DEFAULT_TURRET_TURN_RATE_DEG
 
 func _init() -> void:
 	vehicle_id = &"tank"
-	primary_cooldown_sec = 1.1
-	secondary_cooldown_sec = 0.65
+	primary_cooldown_sec = 1.35
+	secondary_cooldown_sec = 0.85
 
 
 func _ready() -> void:
 	super._ready()
 	_ensure_tank_nodes()
 	if stats != null and stats.turret_turn_rate > 0.0:
-		turret_turn_rate_deg = clampf(stats.turret_turn_rate, 65.0, MAX_TURRET_TURN_RATE_DEG)
+		turret_turn_rate_deg = clampf(stats.turret_turn_rate, 30.0, MAX_TURRET_TURN_RATE_DEG)
 
 
 func load_vehicle_data(id: StringName = &"") -> void:
 	super.load_vehicle_data(id)
 	if stats != null and stats.turret_turn_rate > 0.0:
-		turret_turn_rate_deg = clampf(stats.turret_turn_rate, 65.0, MAX_TURRET_TURN_RATE_DEG)
+		turret_turn_rate_deg = clampf(stats.turret_turn_rate, 30.0, MAX_TURRET_TURN_RATE_DEG)
 
 
 func _ensure_tank_nodes() -> void:
@@ -83,7 +83,7 @@ func _update_turret_rotation(delta: float, aim_dir: Vector3) -> void:
 	# Ignore sub-degree micro-jitter
 	if absf(diff) < 0.004:
 		return
-	var max_step: float = deg_to_rad(clampf(turret_turn_rate_deg, 65.0, MAX_TURRET_TURN_RATE_DEG)) * delta
+	var max_step: float = deg_to_rad(clampf(turret_turn_rate_deg, 30.0, MAX_TURRET_TURN_RATE_DEG)) * delta
 	var step: float = move_toward(0.0, diff, max_step)
 	turret_pivot.rotation.y = wrapf(turret_pivot.rotation.y + step, -PI, PI)
 	if _turret_visual_pivot != null and is_instance_valid(_turret_visual_pivot):

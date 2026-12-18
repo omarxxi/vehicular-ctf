@@ -240,12 +240,13 @@ func _draw() -> void:
 	for mine_id: Variant in _mines.keys():
 		draw_circle(world_to_minimap(_mines[mine_id]), 2.5, COLOR_MINE)
 
-	# Flags
+	# Flags / Flag Buildings (unmistakable diamond + outer halo ring)
 	for tid: Variant in _flags.keys():
 		var fd: Dictionary = _flags[tid]
 		var pt: Vector2 = world_to_minimap(fd["pos"])
 		var col: Color = COLOR_FLAG_DROPPED if fd["state"] == DataTypes.FLAG_DROPPED else _team_color(int(tid))
-		var diamond := PackedVector2Array([pt + Vector2(0, -5), pt + Vector2(5, 0), pt + Vector2(0, 5), pt + Vector2(-5, 0)])
+		draw_arc(pt, 7.5, 0.0, TAU, 16, Color(1.0, 0.94, 0.55, 0.90), 1.5)
+		var diamond := PackedVector2Array([pt + Vector2(0, -6), pt + Vector2(6, 0), pt + Vector2(0, 6), pt + Vector2(-6, 0)])
 		draw_colored_polygon(diamond, col)
 
 	# Vehicles

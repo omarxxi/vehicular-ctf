@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.2.6.1"
+const APP_VERSION_TAG: String = "v0.2.6.2"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -71,14 +71,26 @@ var _post_match_reason_label: Label = null
 
 
 func _ready() -> void:
+	# Always register default KB/M + Gamepad bindings FIRST before loading saved settings
+	VehicleInput.ensure_actions_registered(true)
 	SettingsManager.load_settings()
 	SettingsManager.on_video_quality_changed = _on_video_quality_changed
-	VehicleInput.ensure_actions_registered()
+	_apply_boot_shadow_quality()
 	if ResourceLoader.exists(TACTICAL_THEME_PATH):
 		_tactical_theme = load(TACTICAL_THEME_PATH)
 	_build_overlays()
 	_connect_global_events()
 	_show_launch_menu()
+
+
+func _apply_boot_shadow_quality() -> void:
+	var tier: String = SettingsManager.get_quality_preset()
+	var atlas_px: int = 1024 if tier == "Low" else (4096 if tier == "High" else 2048)
+	RenderingServer.directional_shadow_atlas_set_size(atlas_px, true)
+	var boot_sun: DirectionalLight3D = world_3d.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	if boot_sun != null:
+		boot_sun.shadow_enabled = true
+		boot_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if tier == "Low" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 
 func _input(event: InputEvent) -> void:
@@ -143,6 +155,7 @@ func _toggle_quick_bay(player_id: int, team_id: int) -> void:
 
 
 func _on_video_quality_changed(quality_tier: String, ssr_enabled: bool) -> void:
+	_apply_boot_shadow_quality()
 	if lighting_manager != null and is_instance_valid(lighting_manager):
 		lighting_manager.apply_quality_tier(quality_tier, ssr_enabled)
 
@@ -416,10 +429,12 @@ func _spawn_vehicle_for_team(
 		vehicle.rotation.y = deg_to_rad(bay.exit_facing_deg)
 
 	world_3d.add_child(vehicle)
-	# Immediately guarantee 100% fuel refill and active physics on bay deployment
+	# Immediately guarantee 100% fuel & full primary/secondary ammo refill and active physics on bay deployment
 	vehicle.fuel = vehicle.fuel_max
 	vehicle.is_fuel_depleted = false
 	vehicle.low_fuel_warned = false
+	vehicle.ammo_primary = vehicle.ammo_primary_max
+	vehicle.ammo_secondary = vehicle.ammo_secondary_max
 	vehicle.is_in_bay = false
 	vehicle.set_physics_process(true)
 	_active_vehicles[team_id] = vehicle
@@ -553,20 +568,28 @@ func _tick_bot_controller() -> void:
 	bot_vehicle.is_player_controlled = false
 	bot_vehicle.is_in_bay = false
 
-	# Feed live tactical context (enemy player + uncaptured neutral Radar/Towers)
+	# Feed live tactical context (enemy player, uncaptured neutral nodes, owned count, and resupply need)
 	var enemy_v: VehicleBase = get_active_vehicle(DataTypes.TEAM_BLUE)
 	var has_enemy: bool = (enemy_v != null and not enemy_v.is_destroyed)
 	var enemy_pos: Vector3 = enemy_v.global_position if has_enemy else Vector3.ZERO
 	var uncaptured_nodes: Array = []
+	var owned_neutral_count: int = 0
 	if map_builder != null:
 		for node: CaptureNode in map_builder.capture_nodes:
-			if is_instance_valid(node) and node.owner_team_id != DataTypes.TEAM_RED:
+			if not is_instance_valid(node):
+				continue
+			if node.owner_team_id == DataTypes.TEAM_RED:
+				owned_neutral_count += 1
+			else:
 				uncaptured_nodes.append(node.global_position)
 		# Sort uncaptured nodes closest-first to the bot so it advances naturally
 		uncaptured_nodes.sort_custom(func(a: Vector3, b: Vector3) -> bool:
 			return bot_vehicle.global_position.distance_squared_to(a) < bot_vehicle.global_position.distance_squared_to(b)
 		)
-	bot_brain.set_tactical_context(enemy_pos, has_enemy, uncaptured_nodes)
+	var low_hp: bool = bot_vehicle.hp_max > 0.0 and (bot_vehicle.hp / bot_vehicle.hp_max) < 0.28
+	var low_fuel: bool = bot_vehicle.fuel_max > 0.0 and (bot_vehicle.fuel / bot_vehicle.fuel_max) < 0.22
+	var no_ammo: bool = bot_vehicle.ammo_primary_max > 0 and bot_vehicle.ammo_primary <= 0
+	bot_brain.set_tactical_context(enemy_pos, has_enemy, uncaptured_nodes, owned_neutral_count, low_hp or low_fuel or no_ammo)
 
 	var forward: Vector3 = -bot_vehicle.global_transform.basis.z
 	var action: Dictionary = bot_brain.compute_action(bot_vehicle.global_position, forward)
@@ -665,8 +688,19 @@ func _tick_ui_and_minimap() -> void:
 				vehicle.fuel_max,
 				vehicle.ammo_primary,
 				vehicle.ammo_secondary,
-				display_name
+				display_name,
+				vehicle.ammo_primary_max,
+				vehicle.ammo_secondary_max
 			)
+			# Point directional indicator toward enemy Flag Building (if intact) or exposed enemy Flag
+			var enemy_team: int = DataTypes.TEAM_RED if team_id == DataTypes.TEAM_BLUE else DataTypes.TEAM_BLUE
+			var enemy_flag: FlagController = map_builder.flags.get(enemy_team, null) if map_builder != null else null
+			if enemy_flag != null:
+				if enemy_flag.is_vault_unlocked():
+					hud.update_objective_direction(vehicle.global_position, enemy_flag.global_position, "ENEMY FLAG")
+				else:
+					var door_pos: Vector3 = _get_vault_door_position(enemy_team, enemy_flag.vault_position)
+					hud.update_objective_direction(vehicle.global_position, door_pos, "FLAG BUILDING")
 
 	if minimap != null:
 		minimap.clear_vehicle_markers()

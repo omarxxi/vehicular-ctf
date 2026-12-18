@@ -85,6 +85,10 @@ func load_vehicle_data(id: StringName = &"") -> void:
 	ammo_primary = ammo_primary_max
 	ammo_secondary_max = maxi(0, stats.ammo_secondary)
 	ammo_secondary = ammo_secondary_max
+	if stats.fire_cooldown_primary > 0.0:
+		primary_cooldown_sec = stats.fire_cooldown_primary
+	if stats.fire_cooldown_secondary > 0.0:
+		secondary_cooldown_sec = stats.fire_cooldown_secondary
 	can_carry_flag = stats.can_carry_flag
 	can_clear_mines = stats.can_clear_mines
 	domain = stats.domain if stats.domain != &"" else DataTypes.DOMAIN_GROUND
@@ -116,6 +120,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_fuel(delta, move_input)
 	_apply_movement(delta, move_input, aim_dir)
+	_check_deep_water_sinking(delta)
 
 	if wants_primary and _primary_timer <= 0.0:
 		try_fire_primary()
@@ -392,7 +397,62 @@ func _spawn_projectile(params: Dictionary) -> Projectile:
 	parent_node.add_child(proj)
 	proj.global_position = spawn_pos
 	proj.configure(merged)
+	_spawn_muzzle_flash(spawn_pos, StringName(str(merged.get("weapon_class", "default"))))
 	return proj
+
+
+func _spawn_muzzle_flash(world_pos: Vector3, weapon_class: StringName) -> void:
+	if not is_inside_tree():
+		return
+	var parent_node: Node = get_parent()
+	if parent_node == null:
+		return
+	var flash := MeshInstance3D.new()
+	flash.name = &"MuzzleFlashVFX"
+	var sphere := SphereMesh.new()
+	var rad: float = 0.72 if weapon_class in [&"tank_cannon", &"asv_mortar", &"micro_missile"] else 0.38
+	sphere.radius = rad
+	sphere.height = rad * 2.0
+	flash.mesh = sphere
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.90, 0.45, 0.92)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.78, 0.25, 1.0)
+	mat.emission_energy_multiplier = 4.0
+	flash.material_override = mat
+	flash.position = world_pos
+	parent_node.add_child(flash)
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		var t: SceneTreeTimer = tree.create_timer(0.07)
+		t.timeout.connect(func() -> void:
+			if is_instance_valid(flash):
+				flash.queue_free()
+		)
+
+
+func _check_deep_water_sinking(delta: float) -> void:
+	if is_destroyed or domain != DataTypes.DOMAIN_GROUND or water_speed_multiplier > 0.0:
+		return
+	if not is_inside_tree() or delta <= 0.0:
+		return
+	var probe: RayCast3D = get_node_or_null("DeepWaterSinkProbe") as RayCast3D
+	if probe == null:
+		return
+	probe.force_raycast_update()
+	if probe.is_colliding():
+		# Check if a bridge/ground slab is directly underneath first; only sink if unsupported over deep water
+		var ground_probe: RayCast3D = get_node_or_null("GroundSupportProbe") as RayCast3D
+		if ground_probe != null:
+			ground_probe.force_raycast_update()
+			if ground_probe.is_colliding():
+				return
+		# Rapid sinking damage triggers unit_lost_overlay (Skull & Laugh) cleanly
+		hp = maxf(0.0, hp - hp_max * 1.45 * delta)
+		velocity.y = -2.2
+		if hp <= 0.0:
+			_destroy(-1)
 
 
 func _ensure_canonical_nodes() -> void:
@@ -403,6 +463,24 @@ func _ensure_canonical_nodes() -> void:
 		box.size = _get_collider_size()
 		col.shape = box
 		add_child(col)
+
+	if get_node_or_null("DeepWaterSinkProbe") == null:
+		var sink_probe := RayCast3D.new()
+		sink_probe.name = "DeepWaterSinkProbe"
+		sink_probe.position = Vector3(0.0, 0.8, 0.0)
+		sink_probe.target_position = Vector3(0.0, -4.0, 0.0)
+		sink_probe.collision_mask = 1 << (DataTypes.LAYER_WATER_SURFACE - 1)
+		sink_probe.enabled = true
+		add_child(sink_probe)
+
+	if get_node_or_null("GroundSupportProbe") == null:
+		var g_probe := RayCast3D.new()
+		g_probe.name = "GroundSupportProbe"
+		g_probe.position = Vector3(0.0, 0.8, 0.0)
+		g_probe.target_position = Vector3(0.0, -2.2, 0.0)
+		g_probe.collision_mask = 1 << (DataTypes.LAYER_TERRAIN_GROUND - 1)
+		g_probe.enabled = true
+		add_child(g_probe)
 
 	var existing_hp: Node = get_node_or_null("WeaponHardpoint")
 	if existing_hp is Marker3D:

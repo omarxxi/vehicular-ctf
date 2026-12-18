@@ -83,6 +83,7 @@ func build_from_map_data(map_data: DataTypes.MapData) -> Node3D:
 
 	var tile_size: float = map_data.tile_size_m
 	_build_outer_apron(tiles_root, map_data.grid_width, map_data.grid_height, tile_size)
+	_build_map_boundaries(tiles_root, map_data.grid_width, map_data.grid_height, tile_size)
 	var wall_overrides: Dictionary = _index_destructible_walls(map_data.destructible_walls)
 	var bridge_tile_set: Dictionary = _index_bridge_tiles(map_data.destructible_bridges)
 
@@ -243,7 +244,16 @@ func _build_bridges(structures_root: Node3D, bridges_data: Array, tile_size: flo
 		visual_root.name = "VisualRoot"
 		bridge.add_child(visual_root)
 
-		var mat := _make_material(COLOR_BRIDGE)
+		var mat := _make_material(Color(0.36, 0.37, 0.40))
+		var curb_mat := _make_material(Color(0.76, 0.72, 0.60))
+		var stripe_mat := _make_material(Color(0.95, 0.78, 0.22))
+		var min_row: int = 99999
+		var max_row: int = -99999
+		for raw_coord_chk: Variant in (raw_tiles as Array):
+			var c_chk: Vector2i = _parse_tile_coord(raw_coord_chk)
+			min_row = mini(min_row, c_chk.y)
+			max_row = maxi(max_row, c_chk.y)
+
 		for raw_coord: Variant in (raw_tiles as Array):
 			var coord: Vector2i = _parse_tile_coord(raw_coord)
 			var local_pos: Vector3 = tile_to_world(coord, tile_size, -BRIDGE_DECK_HEIGHT * 0.5)
@@ -262,6 +272,30 @@ func _build_bridges(structures_root: Node3D, bridges_data: Array, tile_size: flo
 			csg.material = mat
 			visual_root.add_child(csg)
 
+			# Subtle center yellow dashed road stripe so bridges read unmistakably as road decks
+			var stripe := CSGBox3D.new()
+			stripe.size = Vector3(tile_size * 0.55, 0.06, 0.45)
+			stripe.position = local_pos + Vector3(0.0, BRIDGE_DECK_HEIGHT * 0.5 + 0.03, 0.0)
+			stripe.use_collision = false
+			stripe.material = stripe_mat
+			visual_root.add_child(stripe)
+
+			# Raised side curbs/rails on outer bridge edges
+			if coord.y == min_row:
+				var curb_n := CSGBox3D.new()
+				curb_n.size = Vector3(tile_size, 0.65, 0.55)
+				curb_n.position = local_pos + Vector3(0.0, BRIDGE_DECK_HEIGHT * 0.5 + 0.32, -tile_size * 0.5 + 0.28)
+				curb_n.use_collision = false
+				curb_n.material = curb_mat
+				visual_root.add_child(curb_n)
+			if coord.y == max_row:
+				var curb_s := CSGBox3D.new()
+				curb_s.size = Vector3(tile_size, 0.65, 0.55)
+				curb_s.position = local_pos + Vector3(0.0, BRIDGE_DECK_HEIGHT * 0.5 + 0.32, tile_size * 0.5 - 0.28)
+				curb_s.use_collision = false
+				curb_s.material = curb_mat
+				visual_root.add_child(curb_s)
+
 		structures_root.add_child(bridge)
 		structures[bridge_id] = bridge
 
@@ -279,21 +313,61 @@ func _build_flag_vaults(
 		var team_id: int = int(d.get("team_id", DataTypes.TEAM_BLUE))
 		var flag_tile: Vector2i = _parse_tile_coord(d.get("tile", [0, 0]))
 		var door_tile: Vector2i = _parse_tile_coord(d.get("vault_door_tile", [0, 0]))
-		var door_hp: int = int(d.get("vault_door_hp", 300))
+		var door_hp: int = int(d.get("vault_door_hp", 1200))
 
+		var team_col: Color = COLOR_BASE_BLUE if team_id == DataTypes.TEAM_BLUE else COLOR_BASE_RED
 		var door_id: StringName = StringName("vault_door_team_%d" % team_id)
+		var compound_h: float = 7.2
 		var door: DestructibleStructure = _create_destructible_box(
 			door_id,
 			&"vault_door",
 			team_id,
 			door_hp,
 			false,
-			tile_to_world(door_tile, tile_size, DESTRUCTIBLE_WALL_HEIGHT * 0.5),
-			Vector3(tile_size, DESTRUCTIBLE_WALL_HEIGHT, tile_size),
+			tile_to_world(door_tile, tile_size, compound_h * 0.5),
+			Vector3(tile_size * 1.15, compound_h, tile_size * 1.15),
 			COLOR_VAULT_DOOR,
 			DataTypes.LAYER_WALLS_STRUCTURES
 		)
-		_attach_flag_building_beacon(door, team_id, DESTRUCTIBLE_WALL_HEIGHT * 0.5 + 0.65)
+		# Fortified compound parapet + team-colored accent band + world-space HP bar
+		var door_vr: Node3D = door.get_node_or_null("VisualRoot") as Node3D
+		if door_vr != null:
+			var parapet := CSGBox3D.new()
+			parapet.name = "CompoundParapet"
+			parapet.size = Vector3(tile_size * 0.85, 1.4, tile_size * 0.85)
+			parapet.position = Vector3(0.0, compound_h * 0.5 + 0.7, 0.0)
+			parapet.use_collision = false
+			parapet.material = _make_material(team_col)
+			door_vr.add_child(parapet)
+
+			var hp_bg := CSGBox3D.new()
+			hp_bg.name = "HPBarBG"
+			hp_bg.size = Vector3(8.4, 0.55, 0.55)
+			hp_bg.position = Vector3(0.0, compound_h * 0.5 + 3.2, 0.0)
+			hp_bg.use_collision = false
+			hp_bg.material = _make_material(Color(0.08, 0.10, 0.14))
+			door_vr.add_child(hp_bg)
+
+			var hp_fill := CSGBox3D.new()
+			hp_fill.name = "HPBarFill"
+			hp_fill.size = Vector3(8.0, 0.62, 0.62)
+			hp_fill.position = Vector3(0.0, compound_h * 0.5 + 3.2, 0.0)
+			hp_fill.use_collision = false
+			var hp_mat := StandardMaterial3D.new()
+			hp_mat.albedo_color = team_col
+			hp_mat.emission_enabled = true
+			hp_mat.emission = team_col
+			hp_mat.emission_energy_multiplier = 1.6
+			hp_fill.material = hp_mat
+			door_vr.add_child(hp_fill)
+
+			door.damaged.connect(func(_sid: StringName, current_hp: int, max_hp: int) -> void:
+				if is_instance_valid(hp_fill):
+					var ratio: float = clampf(float(current_hp) / maxf(float(max_hp), 1.0), 0.02, 1.0)
+					hp_fill.scale = Vector3(ratio, 1.0, 1.0)
+			)
+
+		_attach_flag_building_beacon(door, team_id, compound_h * 0.5 + 2.0)
 		structures_root.add_child(door)
 		structures[door_id] = door
 
@@ -302,14 +376,39 @@ func _build_flag_vaults(
 		var flag_pos: Vector3 = tile_to_world(flag_tile, tile_size, 0.0)
 		flag.configure(team_id, flag_pos, door)
 
+		# Bright, unmistakable Flag mesh (pole + glowing team banner + gold finial + beacon light)
 		var flag_visual_root := Node3D.new()
 		flag_visual_root.name = "VisualRoot"
 		var pole := CSGBox3D.new()
-		pole.size = Vector3(0.4, 4.0, 0.4)
-		pole.position = Vector3(0.0, 2.0, 0.0)
+		pole.size = Vector3(0.35, 6.2, 0.35)
+		pole.position = Vector3(0.0, 3.1, 0.0)
 		pole.use_collision = false
-		pole.material = _make_material(COLOR_BASE_BLUE if team_id == DataTypes.TEAM_BLUE else COLOR_BASE_RED)
+		pole.material = _make_material(Color(0.88, 0.90, 0.94))
 		flag_visual_root.add_child(pole)
+
+		var banner := CSGBox3D.new()
+		banner.name = "FlagBanner"
+		banner.size = Vector3(3.4, 2.0, 0.25)
+		banner.position = Vector3(1.85, 4.9, 0.0)
+		banner.use_collision = false
+		var banner_mat := StandardMaterial3D.new()
+		banner_mat.albedo_color = team_col
+		banner_mat.emission_enabled = true
+		banner_mat.emission = team_col
+		banner_mat.emission_energy_multiplier = 2.4
+		banner.material = banner_mat
+		flag_visual_root.add_child(banner)
+
+		var flag_light := OmniLight3D.new()
+		flag_light.name = "FlagBeaconLight"
+		flag_light.position = Vector3(0.0, 6.6, 0.0)
+		flag_light.omni_range = 8.0
+		flag_light.light_color = team_col
+		flag_light.light_energy = 2.2
+		flag_light.shadow_enabled = false
+		flag_visual_root.add_child(flag_light)
+		beacon_lights.append(flag_light)
+
 		flag.add_child(flag_visual_root)
 
 		objectives_root.add_child(flag)
@@ -621,6 +720,37 @@ func _build_outer_apron(tiles_root: Node3D, grid_width: int, grid_height: int, t
 	slab.material = _make_material(Color(0.14, 0.18, 0.21, 1.0))
 	visual_root.add_child(slab)
 	tiles_root.add_child(apron)
+
+
+func _build_map_boundaries(tiles_root: Node3D, grid_width: int, grid_height: int, tile_size: float) -> void:
+	var map_w: float = float(maxi(1, grid_width)) * tile_size
+	var map_h: float = float(maxi(1, grid_height)) * tile_size
+	var wall_t: float = 4.0
+	var wall_h: float = 28.0
+
+	var bounds_root := StaticBody3D.new()
+	bounds_root.name = "MapBoundaryWalls"
+	bounds_root.collision_layer = 0
+	bounds_root.set_collision_layer_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+	bounds_root.collision_mask = 0
+
+	var specs: Array = [
+		[Vector3(map_w * 0.5, wall_h * 0.5, -wall_t * 0.5), Vector3(map_w + wall_t * 2.0, wall_h, wall_t)],
+		[Vector3(map_w * 0.5, wall_h * 0.5, map_h + wall_t * 0.5), Vector3(map_w + wall_t * 2.0, wall_h, wall_t)],
+		[Vector3(-wall_t * 0.5, wall_h * 0.5, map_h * 0.5), Vector3(wall_t, wall_h, map_h + wall_t * 2.0)],
+		[Vector3(map_w + wall_t * 0.5, wall_h * 0.5, map_h * 0.5), Vector3(wall_t, wall_h, map_h + wall_t * 2.0)],
+	]
+	for i: int in range(specs.size()):
+		var spec: Array = specs[i] as Array
+		var col := CollisionShape3D.new()
+		col.name = "BoundaryWall_%d" % i
+		var box := BoxShape3D.new()
+		box.size = spec[1] as Vector3
+		col.shape = box
+		col.position = spec[0] as Vector3
+		bounds_root.add_child(col)
+
+	tiles_root.add_child(bounds_root)
 
 
 func _build_neutral_nodes(objectives_root: Node3D, nodes_data: Array, tile_size: float) -> void:

@@ -60,6 +60,8 @@ class VehicleData extends RefCounted:
 	var weapon_summary: String = ""
 	var ammo_primary: int = 0
 	var ammo_secondary: int = 0
+	var fire_cooldown_primary: float = 0.0
+	var fire_cooldown_secondary: float = 0.0
 	var domain: StringName = &"ground"
 	var visual_scene_path: String = ""
 	var sfx_keys: Dictionary = {}
@@ -90,6 +92,8 @@ class VehicleData extends RefCounted:
 		v.weapon_summary = str(d.get("weapon_summary", ""))
 		v.ammo_primary = int(d.get("ammo_primary", 0))
 		v.ammo_secondary = int(d.get("ammo_secondary", 0))
+		v.fire_cooldown_primary = maxf(0.0, float(d.get("fire_cooldown_primary", 0.0)))
+		v.fire_cooldown_secondary = maxf(0.0, float(d.get("fire_cooldown_secondary", 0.0)))
 		v.domain = StringName(str(d.get("domain", "ground")))
 		v.visual_scene_path = str(d.get("visual_scene_path", ""))
 		var raw_sfx: Variant = d.get("sfx_keys", {})
