@@ -4,6 +4,7 @@ extends StaticBody3D
 ## Applies structure_damage_multiplier, disables collision at 0 HP, and emits GameEvents.
 
 signal damaged(structure: DestructibleStructure, amount: float, remaining_hp: int)
+signal hit_feedback_triggered(structure: DestructibleStructure, remaining_hp: int, hp_ratio: float)
 signal destroyed(structure: DestructibleStructure)
 
 @export var structure_id: StringName = &""
@@ -15,7 +16,9 @@ signal destroyed(structure: DestructibleStructure)
 
 var hp: int = 200
 var is_destroyed: bool = false
+var last_hit_flash_active: bool = false
 var _hp_exact: float = 200.0
+var _hit_flash_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -24,6 +27,14 @@ func _ready() -> void:
 	if not is_destroyed and _hp_exact == 200.0 and hp_max != 200:
 		hp = hp_max
 		_hp_exact = float(hp_max)
+
+
+func _process(delta: float) -> void:
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
+		if _hit_flash_timer <= 0.0:
+			last_hit_flash_active = false
+			_set_hit_flash_visual(false)
 
 
 func configure(
@@ -43,13 +54,21 @@ func configure(
 	is_destroyed = false
 
 
-func take_damage(base_damage: float, attacker: Object = null) -> float:
+func get_hp_ratio() -> float:
+	if hp_max <= 0:
+		return 0.0
+	return clampf(float(hp) / float(hp_max), 0.0, 1.0)
+
+
+func take_damage(base_damage: float, attacker_or_weapon: Variant = null, _killer_id: int = -1) -> float:
 	var multiplier: float = 1.0
-	if attacker != null:
-		var mult_val: Variant = attacker.get("structure_damage_multiplier")
+	var attacker_obj: Object = null
+	if attacker_or_weapon is Object:
+		attacker_obj = attacker_or_weapon as Object
+		var mult_val: Variant = attacker_obj.get("structure_damage_multiplier")
 		if mult_val is float or mult_val is int:
 			multiplier = float(mult_val)
-	return apply_damage(base_damage, multiplier, attacker)
+	return apply_damage(base_damage, multiplier, attacker_obj)
 
 
 func apply_damage(
@@ -66,7 +85,11 @@ func apply_damage(
 
 	_hp_exact = maxf(0.0, _hp_exact - effective_damage)
 	hp = 0 if _hp_exact <= 0.0 else int(ceili(_hp_exact))
+	last_hit_flash_active = true
+	_hit_flash_timer = 0.14
+	_set_hit_flash_visual(true)
 	damaged.emit(self, effective_damage, hp)
+	hit_feedback_triggered.emit(self, hp, get_hp_ratio())
 
 	var events: Node = _get_game_events()
 	if hp <= 0:
@@ -75,6 +98,21 @@ func apply_damage(
 		events.sfx_requested.emit(&"impact_heavy", global_position, true)
 
 	return effective_damage
+
+
+func _set_hit_flash_visual(flashing: bool) -> void:
+	var vr: Node = get_node_or_null("VisualRoot")
+	if vr == null:
+		return
+	for child: Node in vr.get_children():
+		if child is CSGBox3D and child.name != "HPBarBG" and child.name != "HPBarFill":
+			var csg := child as CSGBox3D
+			if csg.material is StandardMaterial3D:
+				var mat := csg.material as StandardMaterial3D
+				mat.emission_enabled = flashing
+				if flashing:
+					mat.emission = Color(1.0, 0.86, 0.48, 1.0)
+					mat.emission_energy_multiplier = 2.2
 
 
 func _destroy() -> void:

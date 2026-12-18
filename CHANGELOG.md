@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6.3] - 2026-12-18 — Combat, Resupply, Flag Building, Turrets & BotBrain Stabilization
+
+### Fixed
+- **Projectile Self-Explosion & Hit Registration (`src/vehicles/projectile.gd`, `src/vehicles/vehicle_base.gd`, `src/maps/destructible_structure.gd`):**
+  - Offset projectile spawn cleanly ahead of the muzzle outside the shooter's hull, passed `owner_node` before enabling `monitoring`, and added `Projectile.is_valid_target()` to ignore the shooter, its descendant colliders (`MineScannerArea`, `InteractionArea`), non-mine trigger `Area3D`s (`ResupplyBay`, `CaptureNode`, `FlagController`), and friendly units/structures.
+  - Updated `DestructibleStructure.take_damage()` to accept 3-argument projectile damage calls cleanly.
+- **Base Resupply / Refuel Pad (`src/maps/resupply_bay.gd`):**
+  - Raised `ResupplyBay` trigger volume to `10m × 12m × 10m` (spanning `y = 0..12m`) so hovering Helicopters (`y = 6.0m`) and grounded vehicles both overlap and actively refill HP, fuel, primary ammo, and secondary ammo while strictly team-gated.
+- **Flag Building World-Space HP Bar & Hit Feedback (`src/maps/map_builder.gd`, `src/maps/destructible_structure.gd`):**
+  - Fixed the `damaged` signal callback signature on Flag Buildings, added a camera-facing billboarded `Label3D` (`FLAG BUILDING 1200/1200`) + world-space HP bar, and added emissive hit flash + `hit_feedback_triggered` signal.
+- **Base Defensive MG & AA Turrets (`data/turrets.json`, `src/maps/base_turret.gd`, `src/maps/map_builder.gd`):**
+  - Added data-driven MG (`anti_ground`), AA (`anti_air`), and `dual` turret definitions in `data/turrets.json`, rotating turret head/barrel visuals under `VisualRoot`, and real `Projectile` firing with zero self-hit through the weapon-vs-target damage matrix.
+- **Active `BotBrain` Combat & Resupply Hysteresis (`src/ai/bot_brain.gd`, `src/main.gd`):**
+  - Added hysteresis-based `RESUPPLY` (retreat when low, resume once topped up), stuck-state deadlock recovery (`update_navigation_tick`), and tightened target engagement.
+- **Headless Integration Tests (`tests/test_m2_6_3_combat_resupply.gd`):** Added 5 deterministic headless integration tests covering all 5 fixes and wired into `tests/run_tests.gd`.
+
 ## [0.2.6.2] - 2026-12-18 — Playtest Stabilization Pass
 
 ### Fixed & Improved

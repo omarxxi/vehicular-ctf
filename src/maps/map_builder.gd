@@ -342,29 +342,47 @@ func _build_flag_vaults(
 
 			var hp_bg := CSGBox3D.new()
 			hp_bg.name = "HPBarBG"
-			hp_bg.size = Vector3(8.4, 0.55, 0.55)
-			hp_bg.position = Vector3(0.0, compound_h * 0.5 + 3.2, 0.0)
+			hp_bg.size = Vector3(8.4, 0.65, 0.65)
+			hp_bg.position = Vector3(0.0, compound_h * 0.5 + 3.4, 0.0)
 			hp_bg.use_collision = false
 			hp_bg.material = _make_material(Color(0.08, 0.10, 0.14))
 			door_vr.add_child(hp_bg)
 
 			var hp_fill := CSGBox3D.new()
 			hp_fill.name = "HPBarFill"
-			hp_fill.size = Vector3(8.0, 0.62, 0.62)
-			hp_fill.position = Vector3(0.0, compound_h * 0.5 + 3.2, 0.0)
+			hp_fill.size = Vector3(8.0, 0.72, 0.72)
+			hp_fill.position = Vector3(0.0, compound_h * 0.5 + 3.4, 0.0)
 			hp_fill.use_collision = false
 			var hp_mat := StandardMaterial3D.new()
 			hp_mat.albedo_color = team_col
 			hp_mat.emission_enabled = true
 			hp_mat.emission = team_col
-			hp_mat.emission_energy_multiplier = 1.6
+			hp_mat.emission_energy_multiplier = 1.8
 			hp_fill.material = hp_mat
 			door_vr.add_child(hp_fill)
 
-			door.damaged.connect(func(_sid: StringName, current_hp: int, max_hp: int) -> void:
+			var hp_label := Label3D.new()
+			hp_label.name = "FlagBuildingHPLabel"
+			hp_label.text = "FLAG BUILDING %d/%d" % [door_hp, door_hp]
+			hp_label.position = Vector3(0.0, compound_h * 0.5 + 4.7, 0.0)
+			hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			hp_label.font_size = 72
+			hp_label.pixel_size = 0.025
+			hp_label.modulate = Color(1.0, 0.96, 0.85, 1.0)
+			hp_label.outline_size = 12
+			door_vr.add_child(hp_label)
+
+			door.damaged.connect(func(structure: DestructibleStructure, _amount: float, remaining_hp: int) -> void:
+				var max_v: int = structure.hp_max if structure != null else door_hp
+				var ratio: float = clampf(float(remaining_hp) / maxf(float(max_v), 1.0), 0.0, 1.0)
 				if is_instance_valid(hp_fill):
-					var ratio: float = clampf(float(current_hp) / maxf(float(max_hp), 1.0), 0.02, 1.0)
-					hp_fill.scale = Vector3(ratio, 1.0, 1.0)
+					hp_fill.scale = Vector3(maxf(0.02, ratio), 1.0, 1.0)
+					hp_fill.visible = remaining_hp > 0
+				if is_instance_valid(hp_bg):
+					hp_bg.visible = remaining_hp > 0
+				if is_instance_valid(hp_label):
+					hp_label.text = "FLAG BUILDING %d/%d" % [remaining_hp, max_v]
+					hp_label.visible = remaining_hp > 0
 			)
 
 		_attach_flag_building_beacon(door, team_id, compound_h * 0.5 + 2.0)
@@ -546,11 +564,34 @@ func _build_turrets(structures_root: Node3D, turrets_data: Array, tile_size: flo
 		var visual_root := Node3D.new()
 		visual_root.name = "VisualRoot"
 		var base_csg := CSGBox3D.new()
-		base_csg.size = Vector3(3.0, 2.5, 3.0)
-		base_csg.position = Vector3(0.0, 1.25, 0.0)
+		base_csg.size = Vector3(3.4, 2.2, 3.4)
+		base_csg.position = Vector3(0.0, 1.1, 0.0)
 		base_csg.use_collision = false
 		base_csg.material = _make_material(COLOR_TURRET)
 		visual_root.add_child(base_csg)
+
+		var team_col: Color = COLOR_BASE_BLUE if team_id == DataTypes.TEAM_BLUE else (COLOR_BASE_RED if team_id == DataTypes.TEAM_RED else COLOR_TURRET)
+		var head := Node3D.new()
+		head.name = "TurretHeadVisual"
+		head.position = Vector3(0.0, 2.4, 0.0)
+		visual_root.add_child(head)
+
+		var dome := CSGBox3D.new()
+		dome.size = Vector3(2.2, 1.2, 2.2)
+		dome.use_collision = false
+		dome.material = _make_material(team_col)
+		head.add_child(dome)
+
+		var barrel_pitch: float = 0.42 if turret_type == BaseTurret.TURRET_ANTI_AIR else 0.0
+		for bx: float in [-0.45, 0.45]:
+			var barrel := CSGBox3D.new()
+			barrel.size = Vector3(0.24, 0.24, 2.6)
+			barrel.position = Vector3(bx, 0.25 if barrel_pitch > 0.0 else 0.0, -1.65)
+			barrel.rotation.x = barrel_pitch
+			barrel.use_collision = false
+			barrel.material = _make_material(Color(0.18, 0.20, 0.24))
+			head.add_child(barrel)
+
 		turret.add_child(visual_root)
 
 		structures_root.add_child(turret)

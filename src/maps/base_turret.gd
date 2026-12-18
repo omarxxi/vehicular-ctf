@@ -2,6 +2,7 @@ class_name BaseTurret
 extends DestructibleStructure
 ## Automated base defense turret supporting anti_ground, anti_air, and dual targeting.
 
+const TURRET_DATA_PATH: String = "res://data/turrets.json"
 const TURRET_ANTI_GROUND: StringName = &"anti_ground"
 const TURRET_ANTI_AIR: StringName = &"anti_air"
 const TURRET_DUAL: StringName = &"dual"
@@ -12,13 +13,18 @@ signal fired(target: Object, damage: float)
 @export var turret_type: StringName = TURRET_DUAL
 @export var range_m: float = 42.0
 @export var fire_rate_per_sec: float = 2.0
-@export var damage_per_shot: float = 15.0
-@export var turn_speed_deg: float = 120.0
+@export var damage_per_shot: float = 18.0
+@export var projectile_speed: float = 68.0
+@export var weapon_class: StringName = &"autocannon"
+@export var turn_speed_deg: float = 135.0
 
 var current_target: Object = null
+var last_fired_projectile: Projectile = null
 var _fire_cooldown: float = 0.0
 var _tracked_bodies: Array[Node3D] = []
 var _detection_area: Area3D = null
+
+static var _turret_stats_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -34,9 +40,16 @@ func configure_turret(
 	p_hp: int,
 	p_range_m: float
 ) -> void:
-	configure(p_turret_id, &"turret", p_team_id, p_hp, false)
 	turret_type = p_turret_type
-	range_m = maxf(1.0, p_range_m)
+	var spec: Dictionary = _get_turret_spec(turret_type)
+	var eff_hp: int = p_hp if p_hp > 0 else int(spec.get("hp", 140))
+	configure(p_turret_id, &"turret", p_team_id, eff_hp, false)
+	range_m = maxf(1.0, p_range_m if p_range_m > 0.0 else float(spec.get("range_m", 42.0)))
+	fire_rate_per_sec = maxf(0.2, float(spec.get("fire_rate_per_sec", 2.2)))
+	damage_per_shot = maxf(1.0, float(spec.get("damage_per_shot", 18.0)))
+	projectile_speed = maxf(20.0, float(spec.get("projectile_speed", 68.0)))
+	weapon_class = StringName(str(spec.get("weapon_class", "autocannon")))
+	turn_speed_deg = maxf(30.0, float(spec.get("turn_speed_deg", 135.0)))
 	_update_detection_radius()
 
 
@@ -114,6 +127,8 @@ func _physics_process(delta: float) -> void:
 
 	if not can_target_unit(current_target):
 		current_target = select_target(_tracked_bodies)
+		if current_target == null:
+			current_target = select_target(_scan_scene_vehicles())
 		if current_target != null:
 			target_acquired.emit(current_target)
 
@@ -136,8 +151,15 @@ func _aim_toward_target(delta: float) -> void:
 	if to_target.length_squared() < 0.001:
 		return
 	var desired_yaw: float = atan2(-to_target.x, -to_target.z)
+	var diff: float = angle_difference(pivot_3d.rotation.y, desired_yaw)
 	var max_step: float = deg_to_rad(turn_speed_deg) * delta
-	pivot_3d.rotation.y = move_toward(pivot_3d.rotation.y, desired_yaw, max_step)
+	pivot_3d.rotation.y = wrapf(pivot_3d.rotation.y + move_toward(0.0, diff, max_step), -PI, PI)
+
+	var vr: Node3D = get_node_or_null("VisualRoot") as Node3D
+	if vr != null:
+		var head: Node3D = vr.get_node_or_null("TurretHeadVisual") as Node3D
+		if head != null:
+			head.rotation.y = pivot_3d.rotation.y
 
 
 func _fire_at_target(target: Object) -> void:
@@ -146,16 +168,66 @@ func _fire_at_target(target: Object) -> void:
 	else:
 		_fire_cooldown = 0.5
 
-	if target.has_method("take_damage"):
-		target.call("take_damage", damage_per_shot, self)
-	elif target.has_method("apply_damage"):
-		target.call("apply_damage", damage_per_shot, self)
+	# Spawn a real Projectile clear of the turret's own collider when inside the scene tree
+	if target is Node3D and is_inside_tree() and (target as Node3D).is_inside_tree():
+		var pivot: Node3D = get_node_or_null("TurretPivot") as Node3D
+		var muzzle_origin: Vector3 = pivot.global_position if pivot != null else (global_position + Vector3(0.0, 2.4, 0.0))
+		var target_pos: Vector3 = (target as Node3D).global_position + Vector3(0.0, 0.6, 0.0)
+		var aim_dir: Vector3 = (target_pos - muzzle_origin)
+		if aim_dir.length_squared() < 0.001:
+			aim_dir = Vector3.FORWARD
+		aim_dir = aim_dir.normalized()
+
+		var proj := Projectile.new()
+		var parent_node: Node = get_parent() if get_parent() != null else self
+		parent_node.add_child(proj)
+		proj.global_position = muzzle_origin + aim_dir * 2.4
+		proj.configure({
+			"direction": aim_dir,
+			"speed": projectile_speed,
+			"damage": damage_per_shot,
+			"weapon_class": weapon_class,
+			"structure_damage_multiplier": 0.5,
+			"owner_team_id": team_id,
+			"owner_player_id": -1,
+			"owner_node_id": get_instance_id(),
+			"owner_node": self,
+			"can_clear_mines": false,
+			"max_lifetime": 2.2,
+			"impact_sfx_key": &"impact_light",
+		})
+		last_fired_projectile = proj
+	else:
+		# Detached unit-test fallback (no scene tree)
+		if target.has_method("take_damage"):
+			target.call("take_damage", damage_per_shot, weapon_class, -1)
+		elif target.has_method("apply_damage"):
+			target.call("apply_damage", damage_per_shot, 1.0, self)
 
 	fired.emit(target, damage_per_shot)
 
 	var events: Node = _get_game_events()
 	if events != null:
 		events.sfx_requested.emit(&"turret_fire", global_position, true)
+
+
+func _scan_scene_vehicles() -> Array:
+	var out: Array = []
+	if not is_inside_tree():
+		return out
+	var root_node: Node = get_tree().root if get_tree() != null else null
+	if root_node == null:
+		return out
+	_collect_vehicles_recursive(root_node, out)
+	return out
+
+
+func _collect_vehicles_recursive(node: Node, out: Array) -> void:
+	for child: Node in node.get_children():
+		if child is VehicleBase:
+			out.append(child)
+		elif child.get_child_count() > 0:
+			_collect_vehicles_recursive(child, out)
 
 
 func _setup_detection_area() -> void:
@@ -205,3 +277,15 @@ func _prune_tracked_bodies() -> void:
 	for i: int in range(_tracked_bodies.size() - 1, -1, -1):
 		if not is_instance_valid(_tracked_bodies[i]):
 			_tracked_bodies.remove_at(i)
+
+
+static func _get_turret_spec(t_type: StringName) -> Dictionary:
+	if _turret_stats_cache.is_empty() and FileAccess.file_exists(TURRET_DATA_PATH):
+		var raw: String = FileAccess.get_file_as_string(TURRET_DATA_PATH)
+		var parsed: Variant = JSON.parse_string(raw)
+		if parsed is Dictionary:
+			_turret_stats_cache = parsed as Dictionary
+	var key: String = String(t_type)
+	if _turret_stats_cache.has(key) and _turret_stats_cache[key] is Dictionary:
+		return _turret_stats_cache[key] as Dictionary
+	return {}
