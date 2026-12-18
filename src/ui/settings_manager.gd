@@ -13,12 +13,14 @@ const RESOLUTIONS: Array[Vector2i] = [
 
 const DISPLAY_MODES: Array[String] = ["Windowed", "Borderless", "Fullscreen"]
 const QUALITY_PRESETS: Array[String] = ["Low", "Medium", "High"]
+const MUSIC_MODES: Array[String] = ["TACTICAL CUES", "CLASSIC FULL", "OFF"]
 const AUDIO_BUSES: Array[String] = ["Master", "Music", "SFX", "UI", "Voice"]
 
 static var resolution_index: int = 1
 static var display_mode_index: int = 0
 static var vsync_enabled: bool = true
 static var quality_index: int = 1
+static var music_mode_index: int = 0
 static var bus_volumes_linear: Dictionary = {
 	"Master": 1.0,
 	"Music": 0.75,
@@ -26,6 +28,10 @@ static var bus_volumes_linear: Dictionary = {
 	"UI": 0.85,
 	"Voice": 0.95,
 }
+
+
+static func get_music_mode() -> String:
+	return MUSIC_MODES[clampi(music_mode_index, 0, MUSIC_MODES.size() - 1)]
 
 
 static func load_settings(path: String = SETTINGS_PATH) -> Error:
@@ -39,6 +45,7 @@ static func load_settings(path: String = SETTINGS_PATH) -> Error:
 	display_mode_index = clampi(int(cfg.get_value("video", "display_mode_index", 0)), 0, DISPLAY_MODES.size() - 1)
 	vsync_enabled = bool(cfg.get_value("video", "vsync_enabled", true))
 	quality_index = clampi(int(cfg.get_value("video", "quality_index", 1)), 0, QUALITY_PRESETS.size() - 1)
+	music_mode_index = clampi(int(cfg.get_value("sound", "music_mode_index", 0)), 0, MUSIC_MODES.size() - 1)
 
 	for bus_name: String in AUDIO_BUSES:
 		bus_volumes_linear[bus_name] = clampf(float(cfg.get_value("sound", bus_name, bus_volumes_linear.get(bus_name, 1.0))), 0.0, 1.0)
@@ -53,6 +60,7 @@ static func save_settings(path: String = SETTINGS_PATH) -> Error:
 	cfg.set_value("video", "display_mode_index", display_mode_index)
 	cfg.set_value("video", "vsync_enabled", vsync_enabled)
 	cfg.set_value("video", "quality_index", quality_index)
+	cfg.set_value("sound", "music_mode_index", music_mode_index)
 
 	for bus_name: String in AUDIO_BUSES:
 		cfg.set_value("sound", bus_name, float(bus_volumes_linear.get(bus_name, 1.0)))
@@ -71,8 +79,9 @@ static func apply_audio() -> void:
 		if idx < 0:
 			continue
 		var lin: float = clampf(float(bus_volumes_linear.get(bus_name, 1.0)), 0.0, 1.0)
-		AudioServer.set_bus_mute(idx, lin <= 0.001)
-		if lin > 0.001:
+		var force_mute: bool = (bus_name == "Music" and get_music_mode() == "OFF")
+		AudioServer.set_bus_mute(idx, force_mute or lin <= 0.001)
+		if not force_mute and lin > 0.001:
 			AudioServer.set_bus_volume_db(idx, linear_to_db(lin))
 
 

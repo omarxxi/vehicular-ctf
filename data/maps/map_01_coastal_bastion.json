@@ -90,7 +90,7 @@
         5,
         8
       ],
-      "vault_door_hp": 300
+      "vault_door_hp": 1200
     },
     {
       "team_id": 1,
@@ -102,7 +102,7 @@
         42,
         23
       ],
-      "vault_door_hp": 300
+      "vault_door_hp": 1200
     }
   ],
   "spawn_bays": [

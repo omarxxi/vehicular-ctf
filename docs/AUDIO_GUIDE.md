@@ -26,6 +26,11 @@ Final music tracks **must** be **public-domain classical war / dramatic orchestr
 | `music_flag_carrier` | `Music` | `.ogg` | Friendly/Player Jeep carrying enemy flag | Verdi — *Requiem: Dies Irae* (high-intensity sprint) |
 | `music_overtime` | `Music` | `.ogg` | Sudden Death Overtime | Mussorgsky — *Night on Bald Mountain* |
 
+### 2.1 Music Playback Modes (`Settings -> SOUND`, persisted in `user://settings.cfg`)
+- **`TACTICAL CUES` (Default):** Plays an `8–15s` orchestral stinger on vehicle deploy or major match event (flag stolen, overtime), then fades out cleanly so tactical SFX and announcer callouts stay crystal clear.
+- **`CLASSIC FULL`:** Continuous looping classical war soundtrack switching dynamically by active vehicle / flag state.
+- **`OFF`:** Disables `Music` bus playback while keeping `SFX`, `UI`, and `Voice` active.
+
 ---
 
 ## 3. Announcer & Feedback Hooks

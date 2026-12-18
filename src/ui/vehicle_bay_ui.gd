@@ -300,7 +300,7 @@ func _ensure_ui_built() -> void:
 	card_hdr.add_child(_weapon_label)
 
 	var stat_specs: Array = [
-		{"key": "hp", "label": "HP / ARMOR", "max": 220.0},
+		{"key": "hp", "label": "HP / ARMOR", "max": 1000.0},
 		{"key": "speed", "label": "SPEED", "max": 26.0},
 		{"key": "vision", "label": "VISION RADIUS", "max": 36.0},
 		{"key": "fuel", "label": "FUEL ENDURANCE", "max": 240.0},
@@ -393,7 +393,7 @@ func _refresh_selection_visuals() -> void:
 	if _weapon_label != null:
 		_weapon_label.text = data.weapon_summary.to_upper() if data.weapon_summary != "" else "PRIMARY: %d | SEC: %d" % [data.ammo_primary, data.ammo_secondary]
 
-	_set_stat_bar("hp", float(data.hp), "%d HP (%s)" % [data.hp, str(data.armor_class).to_upper()])
+	_set_stat_bar("hp", float(data.hp), "%d HP (%d%% ARMOR)" % [data.hp, int(roundf(data.armor_percent * 100.0))])
 	_set_stat_bar("speed", data.speed, "%.0f M/S" % data.speed)
 	_set_stat_bar("vision", data.vision_radius, "%.0fM FOV" % data.vision_radius)
 	var endurance_s: float = data.fuel_max / maxf(data.fuel_drain_move_per_sec, 0.01)

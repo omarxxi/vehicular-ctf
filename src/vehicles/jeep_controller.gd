@@ -1,16 +1,20 @@
 class_name JeepController
 extends VehicleBase
-## Recon Jeep controller: fastest ground unit, 1-hit fragile armor, ONLY unit
-## allowed to carry the enemy flag (can_carry_flag = true).
-## Uses ArcadeSuspensionRig (RayCast3D 4-wheel suspension) and Turbo Boost secondary.
+## Recon Jeep controller: fastest ground unit (24.0 m/s), 180 HP / 5% armor,
+## widest vision radius (34.0m), ONLY unit allowed to carry the enemy flag
+## (can_carry_flag = true), and capable of crossing deep water in float mode
+## at water_speed_multiplier (0.30 = 70% slower than land speed) with visual pontoons.
 
 const TURBO_SPEED_MULTIPLIER: float = 1.45
 const TURBO_DURATION_SEC: float = 2.0
 const TURBO_EXTRA_FUEL_PER_SEC: float = 3.5
+const DEFAULT_WATER_SPEED_MULTIPLIER: float = 0.30
 
 var suspension_rig: ArcadeSuspensionRig = null
 var flag_mount: Marker3D = null
+var water_probe_ray: RayCast3D = null
 var is_turbo_active: bool = false
+var is_in_water: bool = false
 var _turbo_timer: float = 0.0
 
 
@@ -23,6 +27,32 @@ func _init() -> void:
 func _ready() -> void:
 	super._ready()
 	_ensure_jeep_nodes()
+
+
+func set_in_water(floating: bool) -> void:
+	is_in_water = floating
+	var visual_root: Node3D = get_node_or_null("VisualRoot") as Node3D
+	if visual_root != null:
+		var pontoon: Node3D = visual_root.get_node_or_null("WaterPontoonVisual") as Node3D
+		if pontoon != null:
+			pontoon.visible = is_in_water
+
+
+func get_effective_max_speed() -> float:
+	var base_speed: float = stats.speed if stats != null else 24.0
+	var mult: float = 1.0
+	if is_in_water:
+		var w_mult: float = water_speed_multiplier if water_speed_multiplier > 0.0 else DEFAULT_WATER_SPEED_MULTIPLIER
+		mult *= w_mult
+	elif is_turbo_active:
+		mult *= TURBO_SPEED_MULTIPLIER
+	return base_speed * mult
+
+
+func _configure_collision_layers() -> void:
+	super._configure_collision_layers()
+	# Jeep floats across deep water instead of colliding with the WATER_SURFACE wall.
+	set_collision_mask_value(DataTypes.LAYER_WATER_SURFACE, false)
 
 
 func _ensure_jeep_nodes() -> void:
@@ -53,12 +83,28 @@ func _ensure_jeep_nodes() -> void:
 		flag_mount.position = Vector3(0.0, 1.35, 0.75)
 		add_child(flag_mount)
 
+	var existing_probe: Node = get_node_or_null("WaterProbeRay")
+	if existing_probe is RayCast3D:
+		water_probe_ray = existing_probe as RayCast3D
+	else:
+		water_probe_ray = RayCast3D.new()
+		water_probe_ray.name = "WaterProbeRay"
+		water_probe_ray.position = Vector3(0.0, 1.0, 0.0)
+		water_probe_ray.target_position = Vector3(0.0, -4.0, 0.0)
+		water_probe_ray.collision_mask = 1 << (DataTypes.LAYER_WATER_SURFACE - 1)
+		water_probe_ray.enabled = true
+		add_child(water_probe_ray)
+
 
 func _apply_movement(delta: float, move_input: Vector2, _aim_dir: Vector3) -> void:
+	if water_probe_ray != null and is_inside_tree():
+		water_probe_ray.force_raycast_update()
+		set_in_water(water_probe_ray.is_colliding())
+
 	if is_turbo_active:
 		_turbo_timer -= delta
 		fuel = maxf(0.0, fuel - TURBO_EXTRA_FUEL_PER_SEC * delta)
-		if _turbo_timer <= 0.0 or fuel <= 0.0:
+		if _turbo_timer <= 0.0 or fuel <= 0.0 or is_in_water:
 			is_turbo_active = false
 			_turbo_timer = 0.0
 
@@ -69,18 +115,19 @@ func _apply_movement(delta: float, move_input: Vector2, _aim_dir: Vector3) -> vo
 	if is_fuel_depleted:
 		velocity.x = 0.0
 		velocity.z = 0.0
-		if not is_on_floor():
+		if not is_in_water and not is_on_floor():
 			velocity.y -= DEFAULT_GRAVITY * delta
+		elif is_in_water:
+			velocity.y = clampf((-0.4 - global_position.y) * 6.0, -4.0, 4.0)
 		move_and_slide()
 		return
 
-	var base_speed: float = stats.speed if stats != null else 24.0
-	var max_speed: float = base_speed * (TURBO_SPEED_MULTIPLIER if is_turbo_active else 1.0)
-	var accel_rate: float = (stats.accel if stats != null else 18.0) * (1.35 if is_turbo_active else 1.0)
-	var turn_deg: float = stats.turn_rate if stats != null else 165.0
+	var max_speed: float = get_effective_max_speed()
+	var accel_rate: float = (stats.accel if stats != null else 18.0) * (1.35 if is_turbo_active else (0.55 if is_in_water else 1.0))
+	var turn_deg: float = (stats.turn_rate if stats != null else 165.0) * (0.65 if is_in_water else 1.0)
 
 	var traction: float = float(susp.get("traction_ratio", 1.0))
-	if traction <= 0.0 and is_on_floor():
+	if traction <= 0.0 and (is_on_floor() or is_in_water):
 		traction = 1.0
 	var effective_traction: float = maxf(0.35, traction)
 
@@ -98,7 +145,10 @@ func _apply_movement(delta: float, move_input: Vector2, _aim_dir: Vector3) -> vo
 	velocity.x = horiz.x
 	velocity.z = horiz.z
 
-	if not is_on_floor():
+	if is_in_water:
+		# Buoyant float height above deep-water plane
+		velocity.y = clampf((-0.4 - global_position.y) * 6.0, -5.0, 5.0)
+	elif not is_on_floor():
 		velocity.y -= DEFAULT_GRAVITY * delta
 	elif velocity.y < 0.0:
 		velocity.y = 0.0
@@ -113,7 +163,7 @@ func _fire_primary() -> void:
 	_spawn_projectile({
 		"direction": fire_dir,
 		"speed": 65.0,
-		"damage": 8.0,
+		"damage": 18.0,
 		"weapon_class": &"light_mg",
 		"structure_damage_multiplier": structure_damage_multiplier,
 		"can_clear_mines": false,
@@ -124,7 +174,7 @@ func _fire_primary() -> void:
 
 
 func _fire_secondary() -> void:
-	if is_fuel_depleted:
+	if is_fuel_depleted or is_in_water:
 		return
 	is_turbo_active = true
 	_turbo_timer = TURBO_DURATION_SEC
@@ -141,16 +191,20 @@ func _build_fallback_stats() -> DataTypes.VehicleData:
 	var v: DataTypes.VehicleData = super._build_fallback_stats()
 	v.id = &"jeep"
 	v.display_name = "Recon Jeep"
-	v.hp = 1
+	v.role_tag = "FLAG CARRIER"
+	v.hp = 180
 	v.speed = 24.0
 	v.accel = 18.0
 	v.turn_rate = 165.0
 	v.armor_class = DataTypes.ARMOR_FRAGILE
+	v.armor_percent = 0.05
+	v.water_speed_multiplier = DEFAULT_WATER_SPEED_MULTIPLIER
+	v.vision_radius = 34.0
 	v.can_carry_flag = true
 	v.can_clear_mines = false
-	v.fuel_max = 100.0
-	v.fuel_drain_move_per_sec = 1.6
-	v.fuel_drain_idle_per_sec = 0.15
+	v.fuel_max = 180.0
+	v.fuel_drain_move_per_sec = 1.0
+	v.fuel_drain_idle_per_sec = 0.0
 	v.ammo_primary = 120
 	v.ammo_secondary = 3
 	v.domain = DataTypes.DOMAIN_GROUND
@@ -180,3 +234,19 @@ func _populate_placeholder_visuals(visual_root: Node3D) -> void:
 	rollbar.position = Vector3(0.0, 0.55, 0.15)
 	rollbar.material_override = _make_team_material(team_id, 0.75)
 	visual_root.add_child(rollbar)
+
+	# Visual float pontoons shown only when Jeep is floating over deep water
+	var pontoon_root := Node3D.new()
+	pontoon_root.name = "WaterPontoonVisual"
+	pontoon_root.visible = is_in_water
+	var pontoon_mat := StandardMaterial3D.new()
+	pontoon_mat.albedo_color = Color(0.95, 0.72, 0.18, 1.0)
+	for side_x: float in [-1.18, 1.18]:
+		var pod := MeshInstance3D.new()
+		var pod_box := BoxMesh.new()
+		pod_box.size = Vector3(0.42, 0.36, 3.3)
+		pod.mesh = pod_box
+		pod.position = Vector3(side_x, -0.22, 0.0)
+		pod.material_override = pontoon_mat
+		pontoon_root.add_child(pod)
+	visual_root.add_child(pontoon_root)

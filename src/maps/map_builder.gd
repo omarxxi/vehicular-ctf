@@ -116,6 +116,15 @@ func clear_map() -> void:
 	capture_nodes.clear()
 
 
+func set_bridges_destructible(enabled: bool) -> void:
+	for sid: Variant in structures.keys():
+		var st: Variant = structures[sid]
+		if st is DestructibleStructure and is_instance_valid(st):
+			var ds := st as DestructibleStructure
+			if ds.structure_type == &"bridge_destructible":
+				ds.is_invulnerable = not enabled
+
+
 static func tile_to_world(tile: Vector2i, tile_size: float = 10.0, y: float = 0.0) -> Vector3:
 	return Vector3(
 		(float(tile.x) + 0.5) * tile_size,

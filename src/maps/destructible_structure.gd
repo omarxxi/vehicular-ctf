@@ -11,6 +11,7 @@ signal destroyed(structure: DestructibleStructure)
 @export var team_id: int = DataTypes.TEAM_NEUTRAL
 @export var hp_max: int = 200
 @export var repairable: bool = false
+@export var is_invulnerable: bool = false
 
 var hp: int = 200
 var is_destroyed: bool = false
@@ -56,7 +57,7 @@ func apply_damage(
 	structure_damage_multiplier: float = 1.0,
 	_attacker: Object = null
 ) -> float:
-	if is_destroyed or base_damage <= 0.0:
+	if is_destroyed or is_invulnerable or base_damage <= 0.0:
 		return 0.0
 
 	var effective_damage: float = base_damage * maxf(0.0, structure_damage_multiplier)
