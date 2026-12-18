@@ -103,7 +103,6 @@ func _test_jeep_abyss_clamp_and_mouse_aim() -> void:
 
 	# 2. Verify pontoon visual is off when not in water (e.g., on intact bridge/land)
 	jeep.is_in_water = false
-	jeep._update_water_pontoon_visual()
 	var pontoon := jeep.get_node_or_null("VisualRoot/WaterPontoonVisual") as Node3D
 	_assert_true(pontoon != null and not pontoon.visible, "Jeep WaterPontoonVisual stays hidden on bridges/land")
 	_assert_true(jeep.ground_support_probe != null, "Jeep has GroundSupportProbe to detect bridges before deep water")
@@ -126,7 +125,7 @@ func _test_rebalanced_1000hp_damage_scale() -> void:
 	asv.hp_max = 1000.0
 	asv.hp = 1000.0
 	asv.armor_class = DataTypes.ARMOR_HEAVY
-	asv.armor_mitigation = 0.50
+	asv.armor_percent = 0.50
 
 	var hits: int = 0
 	while not asv.is_destroyed and hits < 30:
@@ -141,7 +140,7 @@ func _test_rebalanced_1000hp_damage_scale() -> void:
 	asv2.hp_max = 1000.0
 	asv2.hp = 1000.0
 	asv2.armor_class = DataTypes.ARMOR_HEAVY
-	asv2.armor_mitigation = 0.50
+	asv2.armor_percent = 0.50
 	var dmg: float = asv2.take_damage(28.0, &"light_mg", 0)
 	_assert_true(dmg >= 5.0 and asv2.hp < 1000.0, "Jeep MG deals positive rebalanced damage to ASV (%.2f dmg)" % dmg)
 	asv2.free()
@@ -210,7 +209,7 @@ func _test_tier1_and_tier2_towers_fire_at_ground_and_air() -> void:
 	_assert_true(t2_aa.range_m >= 65.0, "Tier 2 AA BaseTurret has >= 65m range (got %.1fm)" % t2_aa.range_m)
 
 	t2_aa._fire_cooldown = 0.0
-	t2_aa.tick_turret(0.1, [enemy_heli])
+	t2_aa._physics_process(0.1)
 	_assert_true(t2_aa.last_fired_projectile is Projectile, "Tier 2 AA BaseTurret fires visible Projectile at airborne Helicopter")
 
 	var t2_mg := BaseTurret.new()
@@ -223,7 +222,7 @@ func _test_tier1_and_tier2_towers_fire_at_ground_and_air() -> void:
 	arena.add_child(enemy_jeep)
 	enemy_jeep.global_position = Vector3(38.0, 0.5, -10.0)
 	t2_mg._fire_cooldown = 0.0
-	t2_mg.tick_turret(0.1, [enemy_jeep])
+	t2_mg._physics_process(0.1)
 	_assert_true(t2_mg.last_fired_projectile is Projectile, "Tier 2 MG BaseTurret fires visible Projectile at ground Jeep")
 
 	# Clean up arena
