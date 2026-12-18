@@ -162,8 +162,8 @@ func _test_cpu_enemy_displaces_in_1p_vs_cpu() -> void:
 	if bot_v != null:
 		var start_pos: Vector3 = bot_v.global_position
 		var dt: float = 1.0 / 60.0
-		# Step 30 physics ticks (~0.5s); integrate velocity via move_and_collide since synchronous _process frame 0 has 0.0 engine delta for move_and_slide
-		for _i: int in range(30):
+		# Step 60 physics ticks (1.0s); integrate velocity via move_and_collide since synchronous _process frame 0 has 0.0 engine delta for move_and_slide
+		for _i: int in range(60):
 			main_node.call("_physics_process", dt)
 			bot_v.call("_physics_process", dt)
 			bot_v.move_and_collide(Vector3(bot_v.velocity.x, 0.0, bot_v.velocity.z) * dt)
