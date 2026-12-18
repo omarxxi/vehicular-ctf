@@ -280,7 +280,7 @@
         8,
         12
       ],
-      "type": "anti_ground",
+      "turret_type": "anti_ground",
       "hp": 1000,
       "range_m": 68.0
     },
@@ -291,7 +291,7 @@
         7,
         7
       ],
-      "type": "anti_air",
+      "turret_type": "anti_air",
       "hp": 1000,
       "range_m": 74.0
     },
@@ -302,7 +302,7 @@
         8,
         19
       ],
-      "type": "dual",
+      "turret_type": "dual",
       "hp": 1000,
       "range_m": 70.0
     },
@@ -313,7 +313,7 @@
         39,
         19
       ],
-      "type": "anti_ground",
+      "turret_type": "anti_ground",
       "hp": 1000,
       "range_m": 68.0
     },
@@ -324,7 +324,7 @@
         40,
         24
       ],
-      "type": "anti_air",
+      "turret_type": "anti_air",
       "hp": 1000,
       "range_m": 74.0
     },
@@ -335,7 +335,7 @@
         39,
         12
       ],
-      "type": "dual",
+      "turret_type": "dual",
       "hp": 1000,
       "range_m": 70.0
     }
