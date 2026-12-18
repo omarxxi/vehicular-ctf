@@ -10,7 +10,7 @@ signal vehicle_resupplied(vehicle: Object)
 @export var team_id: int = DataTypes.TEAM_BLUE
 @export var exit_facing_deg: float = 90.0
 @export var resupply_rate_per_sec: float = 0.4
-@export var bay_size: Vector3 = Vector3(6.0, 4.0, 6.0)
+@export var bay_size: Vector3 = Vector3(10.0, 12.0, 10.0)
 
 var _occupants: Array[Node3D] = []
 var _sfx_cooldown: float = 0.0
@@ -52,6 +52,17 @@ func is_friendly_vehicle(vehicle: Object) -> bool:
 	return v_team is int and int(v_team) == team_id
 
 
+func is_vehicle_in_pad_volume(vehicle: Node3D) -> bool:
+	if vehicle == null or not is_instance_valid(vehicle):
+		return false
+	var pos: Vector3 = vehicle.global_position if (is_inside_tree() and vehicle.is_inside_tree()) else vehicle.position
+	var bay_pos: Vector3 = global_position if is_inside_tree() else position
+	var dx: float = absf(pos.x - bay_pos.x)
+	var dz: float = absf(pos.z - bay_pos.z)
+	var dy: float = pos.y - bay_pos.y
+	return dx <= bay_size.x * 0.5 and dz <= bay_size.z * 0.5 and dy >= -1.0 and dy <= bay_size.y
+
+
 func resupply_vehicle(vehicle: Object, delta: float) -> bool:
 	if not is_friendly_vehicle(vehicle) or delta <= 0.0:
 		return false
@@ -66,8 +77,23 @@ func resupply_vehicle(vehicle: Object, delta: float) -> bool:
 		vehicle_resupplied.emit(vehicle)
 		return true
 
+	# Use VehicleBase.refill() when available so fuel-depleted/low-fuel flags reset cleanly too
+	if vehicle.has_method("refill"):
+		var hp_max_v: float = float(vehicle.get("hp_max")) if vehicle.get("hp_max") != null else 0.0
+		var fuel_max_v: float = float(vehicle.get("fuel_max")) if vehicle.get("fuel_max") != null else 0.0
+		var ap_max_v: int = int(vehicle.get("ammo_primary_max")) if vehicle.get("ammo_primary_max") != null else 0
+		var as_max_v: int = int(vehicle.get("ammo_secondary_max")) if vehicle.get("ammo_secondary_max") != null else 0
+		var hp_delta: float = hp_max_v * fraction
+		var fuel_delta: float = fuel_max_v * fraction
+		var ap_delta: int = maxi(1, int(ceili(float(ap_max_v) * fraction))) if ap_max_v > 0 else 0
+		var as_delta: int = maxi(1, int(ceili(float(as_max_v) * fraction))) if as_max_v > 0 else 0
+		var refilled: bool = bool(vehicle.call("refill", hp_delta, fuel_delta, ap_delta, as_delta))
+		if refilled:
+			vehicle_resupplied.emit(vehicle)
+		return refilled
+
 	var did_refill: bool = false
-	did_refill = _refill_int_stat(vehicle, &"hp", &"hp_max", fraction) or did_refill
+	did_refill = _refill_float_stat(vehicle, &"hp", &"hp_max", fraction) or did_refill
 	did_refill = _refill_float_stat(vehicle, &"fuel", &"fuel_max", fraction) or did_refill
 	did_refill = _refill_int_stat(vehicle, &"ammo_primary", &"ammo_primary_max", fraction) or did_refill
 	did_refill = _refill_int_stat(vehicle, &"ammo_secondary", &"ammo_secondary_max", fraction) or did_refill
@@ -91,10 +117,23 @@ func _physics_process(delta: float) -> void:
 	_sfx_cooldown = maxf(0.0, _sfx_cooldown - delta)
 	var any_refilled: bool = false
 
+	# Sync with live overlapping bodies so vehicles already inside volume (including hovering Helicopters) never miss ticks
+	if is_inside_tree() and monitoring:
+		for body: Node3D in get_overlapping_bodies():
+			if is_friendly_vehicle(body) and not _occupants.has(body):
+				_occupants.append(body)
+				if body.get("is_on_resupply_bay") != null:
+					body.set("is_on_resupply_bay", true)
+
 	for i: int in range(_occupants.size() - 1, -1, -1):
 		var body: Node3D = _occupants[i]
 		if not is_instance_valid(body):
 			_occupants.remove_at(i)
+			continue
+		if not is_vehicle_in_pad_volume(body):
+			_occupants.remove_at(i)
+			if body.get("is_on_resupply_bay") != null:
+				body.set("is_on_resupply_bay", false)
 			continue
 		if resupply_vehicle(body, delta):
 			any_refilled = true

@@ -385,11 +385,21 @@ func _destroy(killer_id: int = -1) -> void:
 
 func _spawn_projectile(params: Dictionary) -> Projectile:
 	var proj := Projectile.new()
-	var spawn_pos: Vector3 = weapon_hardpoint.global_position if weapon_hardpoint != null else global_position
+	var fire_dir: Vector3 = params.get("direction", -global_transform.basis.z)
+	if fire_dir.length_squared() < 0.0001:
+		fire_dir = -global_transform.basis.z
+	fire_dir = fire_dir.normalized()
+
+	var base_pos: Vector3 = weapon_hardpoint.global_position if weapon_hardpoint != null else global_position
+	# Offset cleanly ahead of the muzzle (>= 1.6m) so the projectile starts well outside the shooter's AABB
+	var spawn_pos: Vector3 = base_pos + fire_dir * 1.8
+
 	var merged: Dictionary = params.duplicate()
+	merged["direction"] = fire_dir
 	merged["owner_team_id"] = team_id
 	merged["owner_player_id"] = player_id
 	merged["owner_node_id"] = get_instance_id()
+	merged["owner_node"] = self
 	if not merged.has("structure_damage_multiplier"):
 		merged["structure_damage_multiplier"] = structure_damage_multiplier
 
@@ -397,7 +407,7 @@ func _spawn_projectile(params: Dictionary) -> Projectile:
 	parent_node.add_child(proj)
 	proj.global_position = spawn_pos
 	proj.configure(merged)
-	_spawn_muzzle_flash(spawn_pos, StringName(str(merged.get("weapon_class", "default"))))
+	_spawn_muzzle_flash(base_pos, StringName(str(merged.get("weapon_class", "default"))))
 	return proj
 
 

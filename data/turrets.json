@@ -1,0 +1,32 @@
+{
+  "anti_ground": {
+    "display_name": "MG Defense Turret",
+    "weapon_class": "autocannon",
+    "hp": 150,
+    "range_m": 42.0,
+    "fire_rate_per_sec": 3.0,
+    "damage_per_shot": 18.0,
+    "projectile_speed": 64.0,
+    "turn_speed_deg": 135.0
+  },
+  "anti_air": {
+    "display_name": "AA Flak Turret",
+    "weapon_class": "autocannon",
+    "hp": 130,
+    "range_m": 48.0,
+    "fire_rate_per_sec": 2.4,
+    "damage_per_shot": 22.0,
+    "projectile_speed": 76.0,
+    "turn_speed_deg": 165.0
+  },
+  "dual": {
+    "display_name": "Dual Defense Turret",
+    "weapon_class": "autocannon",
+    "hp": 140,
+    "range_m": 44.0,
+    "fire_rate_per_sec": 2.2,
+    "damage_per_shot": 16.0,
+    "projectile_speed": 68.0,
+    "turn_speed_deg": 140.0
+  }
+}

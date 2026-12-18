@@ -47,6 +47,12 @@ var needs_resupply: bool = false
 var enemy_vehicle_pos: Vector3 = Vector3.ZERO
 var has_enemy_vehicle: bool = false
 
+## Stuck-state deadlock recovery state
+var _last_progress_pos: Vector3 = Vector3.INF
+var _stuck_timer: float = 0.0
+var _unstuck_timer: float = 0.0
+var _unstuck_turn_dir: float = 1.0
+
 
 func _ready() -> void:
 	_connect_game_events()
@@ -68,17 +74,52 @@ func configure_map_objectives(
 	evaluate_state()
 
 
+## Hysteresis-based resupply check: enters RESUPPLY when low, stays until topped up (>= 80%).
+func update_resource_state(hp_ratio: float, fuel_ratio: float, ammo_ratio: float) -> void:
+	if not needs_resupply:
+		if hp_ratio < 0.28 or fuel_ratio < 0.25 or ammo_ratio <= 0.0:
+			needs_resupply = true
+	else:
+		if hp_ratio >= 0.80 and fuel_ratio >= 0.85 and ammo_ratio >= 0.75:
+			needs_resupply = false
+
+
+## Detects zero-velocity / wall-wedged deadlocks and triggers a brief evasive unstuck turn.
+func update_navigation_tick(bot_pos: Vector3, delta: float) -> void:
+	if delta <= 0.0:
+		return
+	if _unstuck_timer > 0.0:
+		_unstuck_timer = maxf(0.0, _unstuck_timer - delta)
+		return
+	if not _last_progress_pos.is_finite():
+		_last_progress_pos = bot_pos
+		_stuck_timer = 0.0
+		return
+	var moved_sq: float = Vector2(bot_pos.x - _last_progress_pos.x, bot_pos.z - _last_progress_pos.z).length_squared()
+	if moved_sq >= 0.64:
+		_last_progress_pos = bot_pos
+		_stuck_timer = 0.0
+	else:
+		_stuck_timer += delta
+		if _stuck_timer >= 1.4:
+			_stuck_timer = 0.0
+			_unstuck_timer = 0.65
+			_unstuck_turn_dir = -_unstuck_turn_dir
+			_last_progress_pos = bot_pos
+
+
 func set_tactical_context(
 	p_enemy_pos: Vector3,
 	p_has_enemy: bool,
 	p_uncaptured_nodes: Array,
 	p_owned_neutral_count: int = 0,
-	p_needs_resupply: bool = false
+	p_needs_resupply: Variant = null
 ) -> void:
 	enemy_vehicle_pos = p_enemy_pos
 	has_enemy_vehicle = p_has_enemy
 	owned_neutral_count = maxi(0, p_owned_neutral_count)
-	needs_resupply = p_needs_resupply
+	if p_needs_resupply is bool:
+		needs_resupply = bool(p_needs_resupply)
 	neutral_objectives.clear()
 	for pos_v: Variant in p_uncaptured_nodes:
 		if pos_v is Vector3:
@@ -88,6 +129,9 @@ func set_tactical_context(
 
 func set_active_vehicle(vehicle_type: StringName) -> void:
 	current_vehicle_type = vehicle_type
+	_last_progress_pos = Vector3.INF
+	_stuck_timer = 0.0
+	_unstuck_timer = 0.0
 	evaluate_state()
 
 
@@ -190,7 +234,10 @@ func compute_action(bot_pos: Vector3, bot_forward: Vector3) -> Dictionary:
 	var dist: float = to_target.length()
 
 	var move_input := Vector2.ZERO
-	if dist > arrival_tolerance_m:
+	if _unstuck_timer > 0.0 and dist > arrival_tolerance_m:
+		# Active deadlock escape: reverse/turn away from obstacle
+		move_input = Vector2(_unstuck_turn_dir, -0.65)
+	elif dist > arrival_tolerance_m:
 		var dir: Vector3 = to_target / dist
 		var fwd := Vector3(bot_forward.x, 0.0, bot_forward.z)
 		if fwd.length_squared() < 0.0001:
@@ -202,20 +249,20 @@ func compute_action(bot_pos: Vector3, bot_forward: Vector3) -> Dictionary:
 		var right_dot: float = clampf(right.dot(dir), -1.0, 1.0)
 		# Always maintain forward throttle while steering so ground vehicles never stall or back into base walls
 		var steer: float = right_dot
-		var throttle: float = maxf(0.45, forward_dot)
+		var throttle: float = maxf(0.55, forward_dot)
 		if forward_dot < 0.15:
 			steer = 1.0 if right_dot >= 0.0 else -1.0
-			throttle = 0.55
+			throttle = 0.60
 		move_input = Vector2(clampf(steer, -1.0, 1.0), clampf(throttle, 0.0, 1.0))
 
-	# Engage enemy vehicle if within combat range; otherwise aim at objective
+	# Engage enemy vehicle if within combat/vision range; otherwise aim at objective
 	var aim_target: Vector3 = target_pos
 	var enemy_in_range: bool = false
 	if has_enemy_vehicle:
 		var enemy_dist: float = Vector3(enemy_vehicle_pos.x - bot_pos.x, 0.0, enemy_vehicle_pos.z - bot_pos.z).length()
-		if enemy_dist <= attack_range_m * 1.35:
+		if enemy_dist <= attack_range_m * 1.4:
 			aim_target = enemy_vehicle_pos
-			enemy_in_range = enemy_dist <= attack_range_m
+			enemy_in_range = enemy_dist <= attack_range_m * 1.15
 
 	var should_fire_primary: bool = enemy_in_range
 	var should_fire_secondary: bool = false

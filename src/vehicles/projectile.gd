@@ -16,9 +16,11 @@ extends Area3D
 @export var gravity_scale: float = 0.0
 @export var impact_sfx_key: StringName = &"impact_light"
 
+var owner_node: Node = null
 var velocity: Vector3 = Vector3.ZERO
 var _elapsed: float = 0.0
 var _has_impacted: bool = false
+var _configured: bool = false
 
 
 func _ready() -> void:
@@ -28,6 +30,8 @@ func _ready() -> void:
 		body_entered.connect(_on_body_entered)
 	if not area_entered.is_connected(_on_area_entered):
 		area_entered.connect(_on_area_entered)
+	monitoring = _configured
+	monitorable = false
 
 
 func configure(params: Dictionary) -> void:
@@ -38,6 +42,11 @@ func configure(params: Dictionary) -> void:
 	owner_team_id = int(params.get("owner_team_id", owner_team_id))
 	owner_player_id = int(params.get("owner_player_id", owner_player_id))
 	owner_node_id = int(params.get("owner_node_id", owner_node_id))
+	var raw_owner: Variant = params.get("owner_node", null)
+	if raw_owner is Node:
+		owner_node = raw_owner as Node
+		if owner_node_id == 0:
+			owner_node_id = owner_node.get_instance_id()
 	can_clear_mines = bool(params.get("can_clear_mines", can_clear_mines))
 	max_lifetime = float(params.get("max_lifetime", max_lifetime))
 	gravity_scale = float(params.get("gravity_scale", gravity_scale))
@@ -47,7 +56,10 @@ func configure(params: Dictionary) -> void:
 	if direction.length_squared() < 0.0001:
 		direction = Vector3.FORWARD
 	velocity = direction.normalized() * speed
+	_configured = true
 	_configure_collision()
+	monitoring = true
+	monitorable = false
 	_rebuild_visuals()
 	_align_to_velocity()
 
@@ -61,7 +73,29 @@ func _physics_process(delta: float) -> void:
 		return
 	if gravity_scale > 0.0:
 		velocity.y -= 9.8 * gravity_scale * delta
-	global_position += velocity * delta
+	var prev_pos: Vector3 = global_position
+	var next_pos: Vector3 = prev_pos + velocity * delta
+
+	# Swept raycast step prevents high-speed rounds from tunneling through thin walls or fast vehicles
+	if _configured and is_inside_tree() and get_world_3d() != null and prev_pos.distance_squared_to(next_pos) > 0.0001:
+		var dss: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		if dss != null:
+			var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, collision_mask)
+			query.collide_with_areas = can_clear_mines
+			query.collide_with_bodies = true
+			var exclude_rids: Array[RID] = [get_rid()]
+			if owner_node is CollisionObject3D and is_instance_valid(owner_node):
+				exclude_rids.append((owner_node as CollisionObject3D).get_rid())
+			query.exclude = exclude_rids
+			var hit: Dictionary = dss.intersect_ray(query)
+			if not hit.is_empty():
+				var collider: Variant = hit.get("collider", null)
+				if collider is Node and is_valid_target(collider as Node):
+					global_position = hit.get("position", next_pos)
+					_handle_hit(collider as Node)
+					return
+
+	global_position = next_pos
 	_align_to_velocity()
 
 
@@ -171,6 +205,39 @@ func _configure_collision() -> void:
 		set_collision_mask_value(DataTypes.LAYER_MINES, true)
 
 
+## Returns true only if target is a valid physical hit (never shooter, shooter children,
+## non-solid trigger Area3Ds such as ResupplyBay/CaptureNode/MineScannerArea, or allied units/structures).
+func is_valid_target(target: Node) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	if target == self:
+		return false
+	if owner_node_id != 0 and target.get_instance_id() == owner_node_id:
+		return false
+	if owner_node != null and is_instance_valid(owner_node):
+		if target == owner_node or owner_node.is_ancestor_of(target):
+			return false
+
+	# Ignore other projectiles
+	if target is Projectile:
+		return false
+
+	# Non-solid trigger Area3Ds (ResupplyBay, CaptureNode, FlagController, MineScannerArea, InteractionArea, DetectionArea)
+	# must NEVER detonate projectiles; only Landmine Area3Ds can be hit (and only when can_clear_mines == true).
+	if target is Area3D:
+		if not _is_mine_node(target):
+			return false
+		return can_clear_mines
+
+	# Ignore friendly vehicles and friendly destructible structures (e.g. own turrets/Flag Building)
+	if target.has_method("take_damage") and target.get("team_id") != null:
+		var target_team: int = int(target.get("team_id"))
+		if target_team == owner_team_id and owner_team_id != DataTypes.TEAM_NEUTRAL:
+			return false
+
+	return true
+
+
 func _on_body_entered(body: Node3D) -> void:
 	_handle_hit(body)
 
@@ -180,24 +247,13 @@ func _on_area_entered(area: Area3D) -> void:
 
 
 func _handle_hit(target: Node) -> void:
-	if _has_impacted or target == null:
+	if _has_impacted or not _configured:
 		return
-	if target.get_instance_id() == owner_node_id:
-		return
-
-	# Ignore friendly vehicles/units to prevent self/team-kill in MVP.
-	if target.has_method("take_damage") and target.get("team_id") != null and not _is_structure_node(target) and not _is_mine_node(target):
-		var target_team: int = int(target.get("team_id"))
-		if target_team == owner_team_id and owner_team_id != DataTypes.TEAM_NEUTRAL:
-			return
-		target.call("take_damage", damage, weapon_class, owner_player_id)
-		_impact_and_free(false)
+	if not is_valid_target(target):
 		return
 
 	# Landmine clearing (restricted to Helicopter rounds where can_clear_mines == true).
 	if _is_mine_node(target):
-		if not can_clear_mines:
-			return
 		if target.has_method("try_clear"):
 			target.call("try_clear", self)
 		elif target.has_method("clear_mine"):
@@ -209,11 +265,15 @@ func _handle_hit(target: Node) -> void:
 		_impact_and_free(false)
 		return
 
-	# Destructible structures (walls, bridges, turrets, vault doors, command core).
+	# Enemy vehicles/units (applies weapon-vs-target damage matrix inside VehicleBase.take_damage)
+	if target.has_method("take_damage") and not _is_structure_node(target):
+		target.call("take_damage", damage, weapon_class, owner_player_id)
+		_impact_and_free(false)
+		return
+
+	# Destructible structures (Flag Buildings, walls, bridges, turrets, command core).
 	if target.has_method("take_damage"):
-		var effective_damage: float = damage
-		if _is_structure_node(target):
-			effective_damage = damage * structure_damage_multiplier
+		var effective_damage: float = damage * structure_damage_multiplier
 		target.call("take_damage", effective_damage, weapon_class, owner_player_id)
 		_impact_and_free(false)
 		return

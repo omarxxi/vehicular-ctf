@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.2.6.2"
+const APP_VERSION_TAG: String = "v0.2.6.3"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -169,7 +169,7 @@ func _physics_process(delta: float) -> void:
 
 	_tick_respawn_timers(delta)
 	_tick_human_controls()
-	_tick_bot_controller()
+	_tick_bot_controller(delta)
 	_tick_capture_pads()
 	_tick_fog_of_war()
 	_tick_ui_and_minimap()
@@ -559,7 +559,7 @@ func _tick_human_controls() -> void:
 					bay.request_bay_action(p_idx, &"enter")
 
 
-func _tick_bot_controller() -> void:
+func _tick_bot_controller(delta: float = 0.016) -> void:
 	if _is_split_screen or bot_brain == null:
 		return
 	var bot_vehicle: VehicleBase = get_active_vehicle(DataTypes.TEAM_RED)
@@ -567,8 +567,9 @@ func _tick_bot_controller() -> void:
 		return
 	bot_vehicle.is_player_controlled = false
 	bot_vehicle.is_in_bay = false
+	bot_brain.update_navigation_tick(bot_vehicle.global_position, delta)
 
-	# Feed live tactical context (enemy player, uncaptured neutral nodes, owned count, and resupply need)
+	# Feed live tactical context (enemy player, uncaptured neutral nodes, owned count, and resupply hysteresis)
 	var enemy_v: VehicleBase = get_active_vehicle(DataTypes.TEAM_BLUE)
 	var has_enemy: bool = (enemy_v != null and not enemy_v.is_destroyed)
 	var enemy_pos: Vector3 = enemy_v.global_position if has_enemy else Vector3.ZERO
@@ -586,10 +587,11 @@ func _tick_bot_controller() -> void:
 		uncaptured_nodes.sort_custom(func(a: Vector3, b: Vector3) -> bool:
 			return bot_vehicle.global_position.distance_squared_to(a) < bot_vehicle.global_position.distance_squared_to(b)
 		)
-	var low_hp: bool = bot_vehicle.hp_max > 0.0 and (bot_vehicle.hp / bot_vehicle.hp_max) < 0.28
-	var low_fuel: bool = bot_vehicle.fuel_max > 0.0 and (bot_vehicle.fuel / bot_vehicle.fuel_max) < 0.22
-	var no_ammo: bool = bot_vehicle.ammo_primary_max > 0 and bot_vehicle.ammo_primary <= 0
-	bot_brain.set_tactical_context(enemy_pos, has_enemy, uncaptured_nodes, owned_neutral_count, low_hp or low_fuel or no_ammo)
+	var hp_ratio: float = (bot_vehicle.hp / bot_vehicle.hp_max) if bot_vehicle.hp_max > 0.0 else 1.0
+	var fuel_ratio: float = (bot_vehicle.fuel / bot_vehicle.fuel_max) if bot_vehicle.fuel_max > 0.0 else 1.0
+	var ammo_ratio: float = (float(bot_vehicle.ammo_primary) / float(bot_vehicle.ammo_primary_max)) if bot_vehicle.ammo_primary_max > 0 else 1.0
+	bot_brain.update_resource_state(hp_ratio, fuel_ratio, ammo_ratio)
+	bot_brain.set_tactical_context(enemy_pos, has_enemy, uncaptured_nodes, owned_neutral_count)
 
 	var forward: Vector3 = -bot_vehicle.global_transform.basis.z
 	var action: Dictionary = bot_brain.compute_action(bot_vehicle.global_position, forward)
