@@ -6,6 +6,7 @@ const TEST_SUITES: Array[String] = [
 	"res://tests/unit/test_json_schemas.gd",
 	"res://tests/unit/test_audio_manager.gd",
 	"res://tests/unit/test_capture_node_and_fow.gd",
+	"res://tests/unit/test_m26_controls_and_lighting.gd",
 	"res://tests/integration/test_ctf_and_mines.gd",
 	"res://tests/integration/test_vertical_slice_smoke.gd",
 ]

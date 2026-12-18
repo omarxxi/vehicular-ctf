@@ -38,13 +38,17 @@ var is_contested: bool = false
 
 var _occupants: Array[Node3D] = []
 var _fire_timer: float = 0.0
+var _beacon_pulse_time: float = 0.0
 var _visual_root: Node3D = null
 var _body_mesh: CSGBox3D = null
 var _ring_mesh: CSGCylinder3D = null
 var _progress_bar_mesh: CSGBox3D = null
+var _beacon_mesh: CSGSphere3D = null
+var beacon_light: OmniLight3D = null
 var _body_material: StandardMaterial3D = null
 var _ring_material: StandardMaterial3D = null
 var _bar_material: StandardMaterial3D = null
+var _beacon_material: StandardMaterial3D = null
 
 
 func _ready() -> void:
@@ -236,6 +240,15 @@ func _ensure_collider() -> void:
 	add_child(col)
 
 
+func _process(delta: float) -> void:
+	_beacon_pulse_time += delta * (5.5 if is_contested else 2.6)
+	var pulse: float = 0.55 + 0.45 * sin(_beacon_pulse_time)
+	if _beacon_material != null:
+		_beacon_material.emission_energy_multiplier = 1.4 + pulse * 2.2
+	if beacon_light != null:
+		beacon_light.light_energy = 0.8 + pulse * 1.1
+
+
 func _ensure_visuals() -> void:
 	if get_node_or_null("VisualRoot") != null:
 		_visual_root = get_node("VisualRoot") as Node3D
@@ -257,6 +270,12 @@ func _ensure_visuals() -> void:
 	_bar_material.emission_enabled = true
 	_bar_material.emission = COLOR_CONTESTED
 
+	_beacon_material = StandardMaterial3D.new()
+	_beacon_material.albedo_color = COLOR_CONTESTED
+	_beacon_material.emission_enabled = true
+	_beacon_material.emission = COLOR_CONTESTED
+	_beacon_material.emission_energy_multiplier = 2.4
+
 	_ring_mesh = CSGCylinder3D.new()
 	_ring_mesh.name = "CaptureRing"
 	_ring_mesh.radius = capture_radius_m
@@ -275,10 +294,32 @@ func _ensure_visuals() -> void:
 	_body_mesh.material = _body_material
 	_visual_root.add_child(_body_mesh)
 
+	# Pulsing emissive LED beacon on top of the Radar Station / Firing Tower
+	var beacon_y: float = _body_mesh.size.y + 0.55
+	_beacon_mesh = CSGSphere3D.new()
+	_beacon_mesh.name = "LEDBeacon"
+	_beacon_mesh.radius = 0.52
+	_beacon_mesh.radial_segments = 12
+	_beacon_mesh.rings = 8
+	_beacon_mesh.use_collision = false
+	_beacon_mesh.position = Vector3(0.0, beacon_y, 0.0)
+	_beacon_mesh.material = _beacon_material
+	_visual_root.add_child(_beacon_mesh)
+
+	beacon_light = OmniLight3D.new()
+	beacon_light.name = "BeaconOmniLight"
+	beacon_light.position = Vector3(0.0, beacon_y + 0.4, 0.0)
+	beacon_light.omni_range = 5.5
+	beacon_light.omni_attenuation = 1.6
+	beacon_light.light_color = COLOR_CONTESTED
+	beacon_light.light_energy = 1.4
+	beacon_light.shadow_enabled = false
+	_visual_root.add_child(beacon_light)
+
 	_progress_bar_mesh = CSGBox3D.new()
 	_progress_bar_mesh.name = "ProgressBar3D"
 	_progress_bar_mesh.size = Vector3(6.0, 0.45, 0.6)
-	_progress_bar_mesh.position = Vector3(0.0, 7.6, 0.0)
+	_progress_bar_mesh.position = Vector3(0.0, 7.8, 0.0)
 	_progress_bar_mesh.use_collision = false
 	_progress_bar_mesh.material = _bar_material
 	_progress_bar_mesh.visible = false
@@ -292,6 +333,12 @@ func _refresh_visuals() -> void:
 	if _ring_material != null:
 		var ring_col: Color = COLOR_CONTESTED if is_contested else (_team_color(capturing_team_id) if capturing_team_id != DataTypes.TEAM_NEUTRAL else owner_color)
 		_ring_material.albedo_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.48)
+	var beacon_col: Color = COLOR_CONTESTED if (is_contested or owner_team_id == DataTypes.TEAM_NEUTRAL) else owner_color
+	if _beacon_material != null:
+		_beacon_material.albedo_color = beacon_col
+		_beacon_material.emission = beacon_col
+	if beacon_light != null:
+		beacon_light.light_color = beacon_col
 	if _progress_bar_mesh != null:
 		var ratio: float = get_progress_ratio()
 		_progress_bar_mesh.visible = ratio > 0.01 or is_contested

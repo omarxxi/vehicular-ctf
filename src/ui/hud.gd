@@ -350,7 +350,7 @@ func _ensure_ui_built() -> void:
 
 	# Quick Vehicle Bay Indicator
 	_bay_hint_label = Label.new()
-	_bay_hint_label.text = "P%d BAY: [E] AT BASE  |  [B] QUICK BAY" % (player_id + 1)
+	_bay_hint_label.text = "P1 BAY: [B] QUICK BAY" if player_id == 0 else "P2 BAY: [BKSP] QUICK BAY"
 	_bay_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_bay_hint_label.add_theme_font_size_override("font_size", 11)
 	_bay_hint_label.add_theme_color_override("font_color", Color(0.64, 0.72, 0.80, 1.0))

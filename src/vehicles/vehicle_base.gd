@@ -52,6 +52,10 @@ var _secondary_timer: float = 0.0
 
 var weapon_hardpoint: Marker3D = null
 var interaction_area: Area3D = null
+var aim_camera: Camera3D = null
+var use_mouse_aim: bool = false
+var _manual_aim_yaw: float = 0.0
+var _has_manual_aim: bool = false
 
 
 func _ready() -> void:
@@ -106,7 +110,7 @@ func _physics_process(delta: float) -> void:
 	_secondary_timer = maxf(0.0, _secondary_timer - delta)
 
 	var move_input: Vector2 = _read_move_input()
-	var aim_dir: Vector3 = _read_aim_direction()
+	var aim_dir: Vector3 = _read_aim_direction(delta)
 	var wants_primary: bool = _read_fire_primary()
 	var wants_secondary: bool = _read_fire_secondary()
 
@@ -498,11 +502,40 @@ func _read_move_input() -> Vector2:
 	return external_move_input
 
 
-func _read_aim_direction() -> Vector3:
+func _read_aim_direction(delta: float = 0.016) -> Vector3:
 	if is_player_controlled:
+		# 1. Gamepad right-stick 2D vector (when Y-axis is also active or strong 2D stick deflection)
 		var stick: Vector2 = VehicleInput.get_aim_stick_vector(player_id)
-		if stick.length_squared() > 0.04:
-			return Vector3(stick.x, 0.0, stick.y).normalized()
+		var rot_axis: float = VehicleInput.get_turret_rotate_axis(player_id)
+		if absf(stick.y) > 0.15 and stick.length_squared() > 0.04:
+			var s_dir := Vector3(stick.x, 0.0, stick.y).normalized()
+			_manual_aim_yaw = atan2(-s_dir.x, -s_dir.z)
+			_has_manual_aim = true
+			return s_dir
+
+		# 2. Keyboard turret/heading rotation (P1: Q/E, P2: Num7/Num9 or [/])
+		if absf(rot_axis) > 0.05:
+			if not _has_manual_aim:
+				_manual_aim_yaw = global_rotation.y
+				_has_manual_aim = true
+			var rot_speed_deg: float = stats.turret_turn_rate if (stats != null and stats.turret_turn_rate > 0.0) else 180.0
+			_manual_aim_yaw -= deg_to_rad(rot_speed_deg) * rot_axis * delta
+			return Vector3(-sin(_manual_aim_yaw), 0.0, -cos(_manual_aim_yaw)).normalized()
+
+		# 3. 1P KB/M Mouse Aim raycast onto horizontal plane
+		if use_mouse_aim and aim_camera != null and is_instance_valid(aim_camera) and is_inside_tree():
+			var vp: Viewport = aim_camera.get_viewport()
+			if vp != null:
+				var mouse_pos: Vector2 = vp.get_mouse_position()
+				var mouse_dir: Vector3 = VehicleInput.compute_mouse_aim_direction(aim_camera, global_position, mouse_pos, global_position.y)
+				if mouse_dir.length_squared() > 0.001:
+					_manual_aim_yaw = atan2(-mouse_dir.x, -mouse_dir.z)
+					_has_manual_aim = true
+					return mouse_dir
+
+		if _has_manual_aim:
+			return Vector3(-sin(_manual_aim_yaw), 0.0, -cos(_manual_aim_yaw)).normalized()
+
 	if external_aim_dir.length_squared() > 0.0001:
 		return external_aim_dir.normalized()
 	var fwd: Vector3 = -global_transform.basis.z

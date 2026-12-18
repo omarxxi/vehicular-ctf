@@ -1,6 +1,7 @@
 {
   "map_id": "map_01_coastal_bastion",
   "display_name": "Coastal Bastion",
+  "time_of_day": "day",
   "tile_size_m": 10.0,
   "grid_width": 48,
   "grid_height": 32,
