@@ -26,7 +26,7 @@ var _annihilation_chk: CheckButton = null
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if ResourceLoader.exists(TACTICAL_THEME_PATH):
 		theme = load(TACTICAL_THEME_PATH)
 	_build_ui()
@@ -37,10 +37,12 @@ func _ready() -> void:
 func open_setup() -> void:
 	refresh_maps()
 	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 func close_setup() -> void:
 	visible = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	closed.emit()
 
 

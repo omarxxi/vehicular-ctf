@@ -68,6 +68,13 @@ func get_detected_mines() -> Array[Node3D]:
 	return detected_mines
 
 
+const MIN_YAW_RATE_DEG: float = 110.0
+const MAX_YAW_RATE_DEG: float = 140.0
+const DEFAULT_YAW_RATE_DEG: float = 125.0
+const MAX_BANK_ROLL_RAD: float = 0.24
+const MAX_BANK_PITCH_RAD: float = 0.16
+
+
 func _apply_movement(delta: float, move_input: Vector2, aim_dir: Vector3) -> void:
 	if is_crashing:
 		_step_fuel_crash(delta)
@@ -75,7 +82,8 @@ func _apply_movement(delta: float, move_input: Vector2, aim_dir: Vector3) -> voi
 
 	var max_speed: float = stats.speed if stats != null else 20.0
 	var accel_rate: float = stats.accel if stats != null else 22.0
-	var turn_deg: float = stats.turn_rate if stats != null else 210.0
+	var raw_turn_deg: float = stats.turn_rate if (stats != null and stats.turn_rate > 0.0) else DEFAULT_YAW_RATE_DEG
+	var turn_deg: float = clampf(raw_turn_deg, MIN_YAW_RATE_DEG, MAX_YAW_RATE_DEG)
 
 	# Omnidirectional 2D air strafe on XZ plane.
 	var wish_dir := Vector3(move_input.x, 0.0, -move_input.y)
@@ -92,16 +100,28 @@ func _apply_movement(delta: float, move_input: Vector2, aim_dir: Vector3) -> voi
 	var altitude_error: float = HOVER_ALTITUDE_M - global_position.y
 	velocity.y = clampf(altitude_error * ALTITUDE_SPRING_SPEED, -12.0, 12.0)
 
-	# Smoothly face nose toward aim vector (or movement direction if no explicit aim).
+	# Smoothly yaw nose toward aim vector (capped 110-140 deg/s, zero wobble).
 	var flat_aim := Vector3(aim_dir.x, 0.0, aim_dir.z)
 	if flat_aim.length_squared() < 0.0001 and wish_dir.length_squared() > 0.01:
 		flat_aim = wish_dir
 	if flat_aim.length_squared() > 0.0001:
 		flat_aim = flat_aim.normalized()
 		var target_yaw: float = atan2(-flat_aim.x, -flat_aim.z)
-		var yaw_diff: float = wrapf(target_yaw - global_rotation.y, -PI, PI)
-		var max_yaw_step: float = deg_to_rad(turn_deg) * delta
-		rotate_y(clampf(yaw_diff, -max_yaw_step, max_yaw_step))
+		var diff: float = angle_difference(rotation.y, target_yaw)
+		if absf(diff) >= 0.004:
+			var max_yaw_step: float = deg_to_rad(turn_deg) * delta
+			rotation.y = wrapf(rotation.y + move_toward(0.0, diff, max_yaw_step), -PI, PI)
+
+	# Gentle banking roll/pitch on VisualRoot tied to local velocity
+	var vr: Node3D = get_node_or_null("VisualRoot") as Node3D
+	if vr != null and is_instance_valid(vr):
+		var local_vel: Vector3 = global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+		var speed_denom: float = maxf(max_speed, 1.0)
+		var target_roll: float = clampf(-local_vel.x / speed_denom, -1.0, 1.0) * MAX_BANK_ROLL_RAD
+		var target_pitch: float = clampf(local_vel.z / speed_denom, -1.0, 1.0) * MAX_BANK_PITCH_RAD
+		var bank_blend: float = clampf(delta * 6.5, 0.0, 1.0)
+		vr.rotation.z = lerpf(vr.rotation.z, target_roll, bank_blend)
+		vr.rotation.x = lerpf(vr.rotation.x, target_pitch, bank_blend)
 
 	move_and_slide()
 

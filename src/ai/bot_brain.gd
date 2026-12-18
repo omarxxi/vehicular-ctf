@@ -40,6 +40,9 @@ var enemy_flag_carrier_id: int = -1
 
 var known_mine_positions: Array[Vector3] = []
 var destroyed_structures: Dictionary = {}
+var neutral_objectives: Array[Vector3] = []
+var enemy_vehicle_pos: Vector3 = Vector3.ZERO
+var has_enemy_vehicle: bool = false
 
 
 func _ready() -> void:
@@ -60,6 +63,15 @@ func configure_map_objectives(
 	own_flag_pos = p_home_base_pos
 	enemy_flag_pos = p_enemy_vault_pos
 	evaluate_state()
+
+
+func set_tactical_context(p_enemy_pos: Vector3, p_has_enemy: bool, p_uncaptured_nodes: Array) -> void:
+	enemy_vehicle_pos = p_enemy_pos
+	has_enemy_vehicle = p_has_enemy
+	neutral_objectives.clear()
+	for pos_v: Variant in p_uncaptured_nodes:
+		if pos_v is Vector3:
+			neutral_objectives.append(pos_v as Vector3)
 
 
 func set_active_vehicle(vehicle_type: StringName) -> void:
@@ -146,6 +158,8 @@ func get_current_objective_position() -> Vector3:
 				return known_mine_positions[0]
 			return enemy_vault_door_pos
 		State.BREACH_DEFENSES:
+			if not neutral_objectives.is_empty():
+				return neutral_objectives[0]
 			return enemy_vault_door_pos
 		State.CAPTURE_FLAG:
 			if enemy_flag_state == DataTypes.FLAG_DROPPED:
@@ -171,17 +185,32 @@ func compute_action(bot_pos: Vector3, bot_forward: Vector3) -> Dictionary:
 		var right: Vector3 = fwd.cross(Vector3.UP).normalized()
 		var forward_dot: float = clampf(fwd.dot(dir), -1.0, 1.0)
 		var right_dot: float = clampf(right.dot(dir), -1.0, 1.0)
-		move_input = Vector2(right_dot, forward_dot)
+		# Always maintain forward throttle while steering so ground vehicles never stall or back into base walls
+		var steer: float = right_dot
+		var throttle: float = maxf(0.45, forward_dot)
+		if forward_dot < 0.15:
+			steer = 1.0 if right_dot >= 0.0 else -1.0
+			throttle = 0.55
+		move_input = Vector2(clampf(steer, -1.0, 1.0), clampf(throttle, 0.0, 1.0))
 
-	var should_fire_primary: bool = false
+	# Engage enemy vehicle if within combat range; otherwise aim at objective
+	var aim_target: Vector3 = target_pos
+	var enemy_in_range: bool = false
+	if has_enemy_vehicle:
+		var enemy_dist: float = Vector3(enemy_vehicle_pos.x - bot_pos.x, 0.0, enemy_vehicle_pos.z - bot_pos.z).length()
+		if enemy_dist <= attack_range_m * 1.35:
+			aim_target = enemy_vehicle_pos
+			enemy_in_range = enemy_dist <= attack_range_m
+
+	var should_fire_primary: bool = enemy_in_range
 	var should_fire_secondary: bool = false
 	match current_state:
 		State.BREACH_DEFENSES:
-			should_fire_primary = dist <= attack_range_m
+			should_fire_primary = should_fire_primary or (dist <= attack_range_m)
 		State.CLEAR_MINES:
-			should_fire_primary = current_vehicle_type == &"helicopter" and dist <= attack_range_m
+			should_fire_primary = should_fire_primary or (current_vehicle_type == &"helicopter" and dist <= attack_range_m)
 		State.DEFEND_BASE:
-			should_fire_primary = dist <= attack_range_m
+			should_fire_primary = should_fire_primary or (dist <= attack_range_m)
 		State.RETURN_FLAG:
 			should_fire_secondary = current_vehicle_type == &"jeep" and dist > arrival_tolerance_m * 3.0
 
@@ -189,7 +218,7 @@ func compute_action(bot_pos: Vector3, bot_forward: Vector3) -> Dictionary:
 		"state": current_state,
 		"target_pos": target_pos,
 		"move_input": move_input,
-		"aim_target": target_pos,
+		"aim_target": aim_target,
 		"fire_primary": should_fire_primary,
 		"fire_secondary": should_fire_secondary,
 	}

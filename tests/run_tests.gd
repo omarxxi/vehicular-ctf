@@ -9,6 +9,7 @@ const TEST_SUITES: Array[String] = [
 	"res://tests/unit/test_m26_controls_and_lighting.gd",
 	"res://tests/integration/test_ctf_and_mines.gd",
 	"res://tests/integration/test_vertical_slice_smoke.gd",
+	"res://tests/integration/test_m261_hotfix_regressions.gd",
 ]
 
 

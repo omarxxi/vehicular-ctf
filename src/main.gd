@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.2.6"
+const APP_VERSION_TAG: String = "v0.2.6.1"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -81,14 +81,42 @@ func _ready() -> void:
 	_show_launch_menu()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	# Guarantee KEY_ESCAPE always closes active submenus or toggles Pause before any gameplay/UI node can swallow it
+	var is_esc: bool = false
+	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+		var k_esc := event as InputEventKey
+		var esc_kc: int = k_esc.physical_keycode if k_esc.physical_keycode != 0 else k_esc.keycode
+		is_esc = (esc_kc == KEY_ESCAPE)
+
+	if is_esc:
+		if _settings_menu != null and _settings_menu.visible:
+			if _settings_menu.is_listening_for_rebind():
+				return
+			_settings_menu.close_settings()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
+		if _map_setup_menu != null and _map_setup_menu.visible:
+			_map_setup_menu.close_setup()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
+		if _match_active:
+			set_paused(not _is_paused)
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
+		return
+
 	if not _match_active:
 		return
 	if _settings_menu != null and _settings_menu.visible:
 		return
 	if InputMap.has_action(&"pause") and event.is_action_pressed(&"pause"):
 		set_paused(not _is_paused)
-		get_viewport().set_input_as_handled()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
 		return
 	# Quick-bay reopen keys: [B] for P1, [Backspace] for P2 (in 2P Split-Screen)
 	if not _is_paused and event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
@@ -96,10 +124,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		var kc: int = k.physical_keycode if k.physical_keycode != 0 else k.keycode
 		if kc == KEY_B:
 			_toggle_quick_bay(0, DataTypes.TEAM_BLUE)
-			get_viewport().set_input_as_handled()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
 		elif _is_split_screen and kc == KEY_BACKSPACE:
 			_toggle_quick_bay(1, DataTypes.TEAM_RED)
-			get_viewport().set_input_as_handled()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
 
 
 func _toggle_quick_bay(player_id: int, team_id: int) -> void:
@@ -261,7 +291,16 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		if not _is_split_screen:
 			bay_ui.bay_opened.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(false))
 			bay_ui.bay_closed.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(true))
-		viewport_hud_layer.add_child(bay_ui)
+		hud_layer.add_child(bay_ui)
+		if _is_split_screen:
+			bay_ui.anchor_left = 0.0 if p_idx == 0 else 0.5
+			bay_ui.anchor_right = 0.5 if p_idx == 0 else 1.0
+			bay_ui.anchor_top = 0.0
+			bay_ui.anchor_bottom = 1.0
+			bay_ui.offset_left = 0.0
+			bay_ui.offset_right = 0.0
+			bay_ui.offset_top = 0.0
+			bay_ui.offset_bottom = 0.0
 		_player_bays[p_idx] = bay_ui
 		bay_ui.open_bay(p_idx, team_id)
 
@@ -276,13 +315,13 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		_setup_cpu_bot()
 
 	_match_active = true
-	_launch_overlay.visible = false
-	_pause_overlay.visible = false
-	_post_match_overlay.visible = false
-	if _map_setup_menu != null:
-		_map_setup_menu.visible = false
-	if _settings_menu != null:
-		_settings_menu.visible = false
+	_set_overlay_visible(_launch_overlay, false)
+	_set_overlay_visible(_pause_overlay, false)
+	_set_overlay_visible(_post_match_overlay, false)
+	if _map_setup_menu != null and _map_setup_menu.visible:
+		_map_setup_menu.close_setup()
+	if _settings_menu != null and _settings_menu.visible:
+		_settings_menu.close_settings()
 
 	announcer.announce_match_start()
 	_play_music_track(&"music_tank_march")
@@ -299,10 +338,16 @@ func set_paused(paused: bool) -> void:
 		return
 	_is_paused = paused
 	_set_tree_paused(_is_paused)
-	if _pause_overlay != null:
-		_pause_overlay.visible = _is_paused
-	if not _is_paused and _settings_menu != null:
-		_settings_menu.visible = false
+	_set_overlay_visible(_pause_overlay, _is_paused)
+	if not _is_paused and _settings_menu != null and _settings_menu.visible:
+		_settings_menu.close_settings()
+
+
+func _set_overlay_visible(overlay: Control, show_overlay: bool) -> void:
+	if overlay == null:
+		return
+	overlay.visible = show_overlay
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP if show_overlay else Control.MOUSE_FILTER_IGNORE
 
 
 func _set_tree_paused(paused: bool) -> void:
@@ -371,10 +416,12 @@ func _spawn_vehicle_for_team(
 		vehicle.rotation.y = deg_to_rad(bay.exit_facing_deg)
 
 	world_3d.add_child(vehicle)
-	# Immediately guarantee 100% fuel refill on bay deployment
+	# Immediately guarantee 100% fuel refill and active physics on bay deployment
 	vehicle.fuel = vehicle.fuel_max
 	vehicle.is_fuel_depleted = false
 	vehicle.low_fuel_warned = false
+	vehicle.is_in_bay = false
+	vehicle.set_physics_process(true)
 	_active_vehicles[team_id] = vehicle
 
 	if vehicle is ASVController:
@@ -385,6 +432,8 @@ func _spawn_vehicle_for_team(
 		split_screen_manager.set_player_target(player_id, vehicle, true)
 		vehicle.aim_camera = split_screen_manager.get_camera(player_id)
 		vehicle.use_mouse_aim = (not _is_split_screen and player_id == 0)
+	elif not is_human and team_id == DataTypes.TEAM_RED and bot_brain != null:
+		bot_brain.set_active_vehicle(vehicle_id)
 
 	return vehicle
 
@@ -501,6 +550,24 @@ func _tick_bot_controller() -> void:
 	var bot_vehicle: VehicleBase = get_active_vehicle(DataTypes.TEAM_RED)
 	if bot_vehicle == null or bot_vehicle.is_destroyed:
 		return
+	bot_vehicle.is_player_controlled = false
+	bot_vehicle.is_in_bay = false
+
+	# Feed live tactical context (enemy player + uncaptured neutral Radar/Towers)
+	var enemy_v: VehicleBase = get_active_vehicle(DataTypes.TEAM_BLUE)
+	var has_enemy: bool = (enemy_v != null and not enemy_v.is_destroyed)
+	var enemy_pos: Vector3 = enemy_v.global_position if has_enemy else Vector3.ZERO
+	var uncaptured_nodes: Array = []
+	if map_builder != null:
+		for node: CaptureNode in map_builder.capture_nodes:
+			if is_instance_valid(node) and node.owner_team_id != DataTypes.TEAM_RED:
+				uncaptured_nodes.append(node.global_position)
+		# Sort uncaptured nodes closest-first to the bot so it advances naturally
+		uncaptured_nodes.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+			return bot_vehicle.global_position.distance_squared_to(a) < bot_vehicle.global_position.distance_squared_to(b)
+		)
+	bot_brain.set_tactical_context(enemy_pos, has_enemy, uncaptured_nodes)
+
 	var forward: Vector3 = -bot_vehicle.global_transform.basis.z
 	var action: Dictionary = bot_brain.compute_action(bot_vehicle.global_position, forward)
 	var move_vec: Vector2 = action.get("move_input", Vector2.ZERO)
@@ -740,10 +807,8 @@ func _on_match_ended(winner_team_id: int, reason: StringName) -> void:
 	if _post_match_reason_label != null:
 		_post_match_reason_label.text = "VICTORY REASON: %s" % str(reason).replace("_", " ").to_upper()
 
-	if _pause_overlay != null:
-		_pause_overlay.visible = false
-	if _post_match_overlay != null:
-		_post_match_overlay.visible = true
+	_set_overlay_visible(_pause_overlay, false)
+	_set_overlay_visible(_post_match_overlay, true)
 
 
 # ------------------------------------------------------------------------------
@@ -776,7 +841,7 @@ func _build_overlays() -> void:
 			{"label": "MAIN MENU", "callback": func() -> void: return_to_main_menu()},
 		]
 	)
-	_pause_overlay.visible = false
+	_set_overlay_visible(_pause_overlay, false)
 	hud_layer.add_child(_pause_overlay)
 
 	_build_post_match_overlay()
@@ -985,6 +1050,7 @@ func _build_post_match_overlay() -> void:
 	root.color = Color(0.03, 0.05, 0.09, 0.86)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.visible = false
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _tactical_theme != null:
 		root.theme = _tactical_theme
 
@@ -1038,12 +1104,13 @@ func _show_launch_menu() -> void:
 	_match_active = false
 	_is_paused = false
 	_set_tree_paused(false)
-	if _launch_overlay != null:
-		_launch_overlay.visible = true
-	if _pause_overlay != null:
-		_pause_overlay.visible = false
-	if _post_match_overlay != null:
-		_post_match_overlay.visible = false
+	_set_overlay_visible(_launch_overlay, true)
+	_set_overlay_visible(_pause_overlay, false)
+	_set_overlay_visible(_post_match_overlay, false)
+	if _map_setup_menu != null and _map_setup_menu.visible:
+		_map_setup_menu.close_setup()
+	if _settings_menu != null and _settings_menu.visible:
+		_settings_menu.close_settings()
 	_play_music_track(&"music_menu")
 
 
@@ -1058,6 +1125,10 @@ func _teardown_match() -> void:
 		if h is Node and is_instance_valid(h):
 			h.queue_free()
 	_player_huds.clear()
+	for p_idx: Variant in _player_bays.keys():
+		var b: Variant = _player_bays[p_idx]
+		if b is Node and is_instance_valid(b):
+			b.queue_free()
 	_player_bays.clear()
 	_player_lost_overlays.clear()
 
