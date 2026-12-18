@@ -90,9 +90,16 @@ func _ready() -> void:
 	visible = _is_open
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not _is_open:
+func _input(event: InputEvent) -> void:
+	if not _is_open or not visible:
 		return
+
+	# Never swallow Escape so Pause / Submenu close always works
+	if event is InputEventKey:
+		var k_esc := event as InputEventKey
+		var esc_kc: int = k_esc.physical_keycode if k_esc.physical_keycode != 0 else k_esc.keycode
+		if esc_kc == KEY_ESCAPE:
+			return
 
 	# Direct [1]-[4] selection for Player 1 (or single player)
 	if player_id == 0 and event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:

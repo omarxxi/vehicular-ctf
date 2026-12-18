@@ -17,7 +17,7 @@ var _listening_gamepad: bool = false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if ResourceLoader.exists(TACTICAL_THEME_PATH):
 		theme = load(TACTICAL_THEME_PATH)
 	_build_ui()
@@ -26,8 +26,9 @@ func _ready() -> void:
 
 
 func open_settings(initial_tab: StringName = &"CONTROLS") -> void:
-	visible = true
 	_listening_action = &""
+	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	_show_tab(initial_tab)
 
 
@@ -36,14 +37,19 @@ func close_settings() -> void:
 	SettingsManager.save_settings()
 	VehicleInput.save_bindings()
 	visible = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	closed.emit()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func is_listening_for_rebind() -> bool:
+	return visible and _listening_action != &""
+
+
+func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if _listening_action != &"":
-		if not _listening_gamepad and event is InputEventKey and (event as InputEventKey).pressed:
+		if not _listening_gamepad and event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 			var key_ev := event as InputEventKey
 			var kc: int = key_ev.physical_keycode if key_ev.physical_keycode != 0 else key_ev.keycode
 			if kc != KEY_ESCAPE:
@@ -68,9 +74,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
-	if event is InputEventKey and (event as InputEventKey).pressed:
+	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var k := event as InputEventKey
-		if k.keycode == KEY_ESCAPE or k.physical_keycode == KEY_ESCAPE:
+		var kc: int = k.physical_keycode if k.physical_keycode != 0 else k.keycode
+		if kc == KEY_ESCAPE:
 			close_settings()
 			get_viewport().set_input_as_handled()
 

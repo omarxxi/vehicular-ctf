@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6.1] - 2026-12-18 — Input Lockout, Mouse Aim & Idle CPU Bot Hotfix
+
+### Fixed
+- **Input Lockout, `Esc` Pause & Vehicle Switching (`src/ui/settings_menu.gd`, `src/ui/map_setup_menu.gd`, `src/ui/vehicle_bay_ui.gd`, `src/vehicles/vehicle_input.gd`, `src/main.gd`):**
+  - Mounted `VehicleBayUI` directly on `HUDLayer` (anchored left/right in 2P Split-Screen) so mouse clicks, `[1]`–`[4]`, `B`, and `Deploy` are never blocked by `SubViewport` layering.
+  - Set `mouse_filter = Control.MOUSE_FILTER_IGNORE` on all hidden overlays (`SettingsMenu`, `MapSetupMenu`, `VehicleBayUI`, Pause, Post-Match, Launch) and gated `SettingsMenu._input()` / `VehicleBayUI._input()` with immediate `if not visible: return`.
+  - Handled `KEY_ESCAPE` in `MainMatchScene._input()` before gameplay handlers so `Esc` reliably closes active submenus or toggles Pause on/off.
+  - Hardened `VehicleInput.load_bindings()` so empty or corrupted saved config entries never wipe default movement, fire, bay, or pause actions.
+- **Wobbly Tank Turret & Helicopter Mouse Aim (`src/vehicles/vehicle_input.gd`, `src/vehicles/tank_controller.gd`, `src/vehicles/helicopter_controller.gd`):**
+  - Replaced manual ray math with `Plane(Vector3.UP, plane_y).intersects_ray()` and added a `1.5 m` deadzone around vehicle center so the aim vector never snags on colliders or flips wildly over the unit.
+  - Capped Tank `TurretPivot` angular speed to `65–85 deg/s` (`75 deg/s` default) using `angle_difference` + `move_toward` with synced `TurretVisualPivot`.
+  - Capped Helicopter yaw rate to `110–140 deg/s` (`125 deg/s` default) with gentle banking roll/pitch tied to lateral velocity.
+- **Idle CPU Enemy (`src/ai/bot_brain.gd`, `src/main.gd`):**
+  - Fed live Team 1 enemy vehicle position and closest uncaptured neutral Radar/Tower positions into `BotBrain` every physics tick, ensured spawned CPU vehicles always have `is_in_bay = false` and active physics, and fixed forward-steering throttle so Team 2 actively patrols, contests objectives, and fires instead of stalling.
+- **Regression Tests (`tests/integration/test_m261_hotfix_regressions.gd`):** Added headless integration tests verifying initial unpaused state, `Esc` pause toggle, corrupt settings guard, `VehicleBayUI` switching, clamped Tank turret rotation & cursor deadzone, and Team 2 CPU displacement in `1P vs CPU`.
+
 ## [0.2.6] - 2026-12-18 — Controls, 2P Split-Screen HUD & Tactical Lighting Pass
 
 ### Added

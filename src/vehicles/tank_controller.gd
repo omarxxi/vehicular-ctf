@@ -3,8 +3,12 @@ extends VehicleBase
 ## Battle Tank controller: all-rounder combatant with hull steering decoupled
 ## from an independent 360-degree TurretPivot capable of engaging ground and air targets.
 
+const DEFAULT_TURRET_TURN_RATE_DEG: float = 75.0
+const MAX_TURRET_TURN_RATE_DEG: float = 85.0
+
 var turret_pivot: Node3D = null
-var turret_turn_rate_deg: float = 180.0
+var _turret_visual_pivot: Node3D = null
+var turret_turn_rate_deg: float = DEFAULT_TURRET_TURN_RATE_DEG
 
 
 func _init() -> void:
@@ -17,13 +21,13 @@ func _ready() -> void:
 	super._ready()
 	_ensure_tank_nodes()
 	if stats != null and stats.turret_turn_rate > 0.0:
-		turret_turn_rate_deg = stats.turret_turn_rate
+		turret_turn_rate_deg = clampf(stats.turret_turn_rate, 65.0, MAX_TURRET_TURN_RATE_DEG)
 
 
 func load_vehicle_data(id: StringName = &"") -> void:
 	super.load_vehicle_data(id)
 	if stats != null and stats.turret_turn_rate > 0.0:
-		turret_turn_rate_deg = stats.turret_turn_rate
+		turret_turn_rate_deg = clampf(stats.turret_turn_rate, 65.0, MAX_TURRET_TURN_RATE_DEG)
 
 
 func _ensure_tank_nodes() -> void:
@@ -65,7 +69,7 @@ func _apply_movement(delta: float, move_input: Vector2, aim_dir: Vector3) -> voi
 
 
 func _update_turret_rotation(delta: float, aim_dir: Vector3) -> void:
-	if turret_pivot == null:
+	if turret_pivot == null or delta <= 0.0:
 		return
 	var flat_aim := Vector3(aim_dir.x, 0.0, aim_dir.z)
 	if flat_aim.length_squared() < 0.0001:
@@ -73,11 +77,17 @@ func _update_turret_rotation(delta: float, aim_dir: Vector3) -> void:
 	flat_aim = flat_aim.normalized()
 
 	var target_world_yaw: float = atan2(-flat_aim.x, -flat_aim.z)
-	var current_world_yaw: float = turret_pivot.global_rotation.y
-	var angle_diff: float = wrapf(target_world_yaw - current_world_yaw, -PI, PI)
-	var max_step: float = deg_to_rad(turret_turn_rate_deg) * delta
-	var step: float = clampf(angle_diff, -max_step, max_step)
-	turret_pivot.rotate_y(step)
+	var hull_yaw: float = global_rotation.y
+	var target_local_yaw: float = wrapf(target_world_yaw - hull_yaw, -PI, PI)
+	var diff: float = angle_difference(turret_pivot.rotation.y, target_local_yaw)
+	# Ignore sub-degree micro-jitter
+	if absf(diff) < 0.004:
+		return
+	var max_step: float = deg_to_rad(clampf(turret_turn_rate_deg, 65.0, MAX_TURRET_TURN_RATE_DEG)) * delta
+	var step: float = move_toward(0.0, diff, max_step)
+	turret_pivot.rotation.y = wrapf(turret_pivot.rotation.y + step, -PI, PI)
+	if _turret_visual_pivot != null and is_instance_valid(_turret_visual_pivot):
+		_turret_visual_pivot.rotation.y = turret_pivot.rotation.y
 
 
 func _fire_primary() -> void:
@@ -147,20 +157,24 @@ func _populate_placeholder_visuals(visual_root: Node3D) -> void:
 	hull.material_override = _make_team_material(team_id, 0.95)
 	visual_root.add_child(hull)
 
+	_turret_visual_pivot = Node3D.new()
+	_turret_visual_pivot.name = "TurretVisualPivot"
+	_turret_visual_pivot.position = Vector3(0.0, 0.72, 0.0)
+	visual_root.add_child(_turret_visual_pivot)
+
 	var turret := MeshInstance3D.new()
 	turret.name = "TankTurretPlaceholder"
 	var turret_box := BoxMesh.new()
 	turret_box.size = Vector3(1.6, 0.65, 1.9)
 	turret.mesh = turret_box
-	turret.position = Vector3(0.0, 0.72, 0.0)
 	turret.material_override = _make_team_material(team_id, 0.72)
-	visual_root.add_child(turret)
+	_turret_visual_pivot.add_child(turret)
 
 	var barrel := MeshInstance3D.new()
 	barrel.name = "TankBarrelPlaceholder"
 	var barrel_box := BoxMesh.new()
 	barrel_box.size = Vector3(0.24, 0.24, 2.2)
 	barrel.mesh = barrel_box
-	barrel.position = Vector3(0.0, 0.78, -1.65)
+	barrel.position = Vector3(0.0, 0.06, -1.65)
 	barrel.material_override = _make_team_material(team_id, 0.5)
-	visual_root.add_child(barrel)
+	_turret_visual_pivot.add_child(barrel)

@@ -117,11 +117,15 @@ static func save_bindings(path: String = SETTINGS_PATH) -> Error:
 	return cfg.save(path)
 
 
+const MOUSE_AIM_DEADZONE_M: float = 1.5
+
+
 static func load_bindings(path: String = SETTINGS_PATH) -> Error:
 	var cfg := ConfigFile.new()
 	var err: Error = cfg.load(path)
 	if err != OK:
 		return err
+	var defaults: Dictionary = _build_default_binding_map()
 	for action_name: StringName in get_all_managed_actions():
 		var key: String = String(action_name)
 		if not cfg.has_section_key(SECTION_BINDINGS, key):
@@ -129,14 +133,28 @@ static func load_bindings(path: String = SETTINGS_PATH) -> Error:
 		var raw_events: Variant = cfg.get_value(SECTION_BINDINGS, key, [])
 		if not (raw_events is Array):
 			continue
-		if not InputMap.has_action(action_name):
-			InputMap.add_action(action_name, DEFAULT_DEADZONE)
-		InputMap.action_erase_events(action_name)
+		var parsed: Array[InputEvent] = []
 		for entry_v: Variant in (raw_events as Array):
 			if entry_v is Dictionary:
 				var ev: InputEvent = _deserialize_event(entry_v as Dictionary)
 				if ev != null:
-					InputMap.action_add_event(action_name, ev)
+					parsed.append(ev)
+		# Never wipe default bindings if the saved entry is empty or corrupted
+		if parsed.is_empty():
+			continue
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name, DEFAULT_DEADZONE)
+		InputMap.action_erase_events(action_name)
+		for ev: InputEvent in parsed:
+			InputMap.action_add_event(action_name, ev)
+
+	# Guarantee no critical action is ever left unbound
+	for action_name: StringName in defaults.keys():
+		if not InputMap.has_action(action_name) or InputMap.action_get_events(action_name).is_empty():
+			if not InputMap.has_action(action_name):
+				InputMap.add_action(action_name, DEFAULT_DEADZONE)
+			for ev: InputEvent in (defaults[action_name] as Array):
+				InputMap.action_add_event(action_name, ev)
 	return OK
 
 
@@ -175,25 +193,38 @@ static func get_turret_rotate_axis(player_id: int) -> float:
 	return Input.get_action_strength(right) - Input.get_action_strength(left)
 
 
-## Raycasts screen mouse_pos from camera onto horizontal plane y = plane_y and returns normalized horizontal aim direction from origin.
+## Intersects screen mouse_pos ray with horizontal Plane(Vector3.UP, plane_y) (no physics collider snagging)
+## and applies a 1.5m deadzone around origin so the turret/helicopter never flips wildly over the unit.
 static func compute_mouse_aim_direction(
 	camera: Camera3D,
 	origin: Vector3,
 	mouse_pos: Vector2,
-	plane_y: float = 0.0
+	plane_y: float = 0.0,
+	deadzone_m: float = MOUSE_AIM_DEADZONE_M
 ) -> Vector3:
 	if camera == null or not is_instance_valid(camera) or not camera.is_inside_tree():
 		return Vector3.ZERO
 	var ray_origin: Vector3 = camera.project_ray_origin(mouse_pos)
 	var ray_dir: Vector3 = camera.project_ray_normal(mouse_pos)
-	if absf(ray_dir.y) < 0.0001:
+	return compute_plane_aim_direction(ray_origin, ray_dir, origin, plane_y, deadzone_m)
+
+
+## Pure math helper for horizontal-plane cursor aiming (directly unit-testable in headless mode).
+static func compute_plane_aim_direction(
+	ray_origin: Vector3,
+	ray_dir: Vector3,
+	origin: Vector3,
+	plane_y: float = 0.0,
+	deadzone_m: float = MOUSE_AIM_DEADZONE_M
+) -> Vector3:
+	var aim_plane := Plane(Vector3.UP, plane_y)
+	var hit: Variant = aim_plane.intersects_ray(ray_origin, ray_dir)
+	if hit == null or not (hit is Vector3):
 		return Vector3.ZERO
-	var t: float = (plane_y - ray_origin.y) / ray_dir.y
-	if t <= 0.0:
-		return Vector3.ZERO
-	var hit: Vector3 = ray_origin + ray_dir * t
-	var delta := Vector3(hit.x - origin.x, 0.0, hit.z - origin.z)
-	if delta.length_squared() < 0.01:
+	var hit_pos: Vector3 = hit as Vector3
+	var delta := Vector3(hit_pos.x - origin.x, 0.0, hit_pos.z - origin.z)
+	var min_dist: float = maxf(0.1, deadzone_m)
+	if delta.length_squared() < min_dist * min_dist:
 		return Vector3.ZERO
 	return delta.normalized()
 
