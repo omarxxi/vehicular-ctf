@@ -43,6 +43,7 @@ var beacon_lights: Array = []
 var water_materials: Array = []
 var _shared_water_material: ShaderMaterial = null
 var _flag_beacon_materials: Array = []
+var _bridge_water_blockers: Dictionary = {}
 var _beacon_pulse_time: float = 0.0
 
 
@@ -139,6 +140,7 @@ func clear_map() -> void:
 	beacon_lights.clear()
 	water_materials.clear()
 	_flag_beacon_materials.clear()
+	_bridge_water_blockers.clear()
 	_shared_water_material = null
 
 
@@ -196,10 +198,13 @@ func _build_tile(
 			structures_root.add_child(wall)
 			structures[wall_id] = wall
 		"deep_water":
-			tiles_root.add_child(_create_deep_water_tile(tile, tile_size))
+			tiles_root.add_child(_create_deep_water_tile(tile, tile_size, true))
 		"bridge_destructible":
-			# Always place deep-water collider beneath bridge tiles so destroying the bridge exposes the gap.
-			tiles_root.add_child(_create_deep_water_tile(tile, tile_size))
+			# Place deep-water visual beneath bridge tiles with its blocker DISABLED while the bridge is intact
+			# so Tank & ASV drive smoothly across bridges; re-enabled automatically if/when the bridge is destroyed.
+			var water_under: StaticBody3D = _create_deep_water_tile(tile, tile_size, false)
+			tiles_root.add_child(water_under)
+			_bridge_water_blockers[tile] = water_under
 			if not bridge_tile_set.has(tile):
 				var fallback_id: StringName = StringName("bridge_%d_%d" % [tile.x, tile.y])
 				var span: DestructibleStructure = _create_destructible_box(
@@ -214,6 +219,7 @@ func _build_tile(
 					DataTypes.LAYER_TERRAIN_GROUND
 				)
 				span.set_collision_layer_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+				span.destroyed.connect(func(_s: DestructibleStructure) -> void: _enable_water_blocker(water_under))
 				structures_root.add_child(span)
 				structures[fallback_id] = span
 		_:
@@ -295,6 +301,16 @@ func _build_bridges(structures_root: Node3D, bridges_data: Array, tile_size: flo
 				curb_s.use_collision = false
 				curb_s.material = curb_mat
 				visual_root.add_child(curb_s)
+
+		var bridge_coords: Array[Vector2i] = []
+		for raw_coord_b: Variant in (raw_tiles as Array):
+			bridge_coords.append(_parse_tile_coord(raw_coord_b))
+		bridge.destroyed.connect(func(_s: DestructibleStructure) -> void:
+			for bc: Vector2i in bridge_coords:
+				var wb: StaticBody3D = _bridge_water_blockers.get(bc, null) as StaticBody3D
+				if wb != null and is_instance_valid(wb):
+					_enable_water_blocker(wb)
+		)
 
 		structures_root.add_child(bridge)
 		structures[bridge_id] = bridge
@@ -666,20 +682,23 @@ func _create_solid_wall_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
 	return body
 
 
-func _create_deep_water_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
+func _create_deep_water_tile(tile: Vector2i, tile_size: float, enable_blocker: bool = true) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "DeepWater_%d_%d" % [tile.x, tile.y]
 	body.position = tile_to_world(tile, tile_size, WATER_SURFACE_Y)
 	body.collision_layer = 0
-	body.set_collision_layer_value(DataTypes.LAYER_WATER_SURFACE, true)
 	body.collision_mask = 0
-	body.set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
+	if enable_blocker:
+		body.set_collision_layer_value(DataTypes.LAYER_WATER_SURFACE, true)
+		body.set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
 
 	var col := CollisionShape3D.new()
+	col.name = "WaterBlockerShape"
 	var box := BoxShape3D.new()
 	box.size = Vector3(tile_size, 3.0, tile_size)
 	col.shape = box
 	col.position = Vector3(0.0, 1.5, 0.0)
+	col.disabled = not enable_blocker
 	body.add_child(col)
 
 	var visual_root := Node3D.new()
@@ -692,6 +711,19 @@ func _create_deep_water_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
 	body.add_child(visual_root)
 
 	return body
+
+
+func _enable_water_blocker(water_body: StaticBody3D) -> void:
+	if water_body == null or not is_instance_valid(water_body):
+		return
+	water_body.set_collision_layer_value(DataTypes.LAYER_WATER_SURFACE, true)
+	water_body.set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
+	var col: CollisionShape3D = water_body.get_node_or_null("WaterBlockerShape") as CollisionShape3D
+	if col != null:
+		if water_body.is_inside_tree():
+			col.set_deferred("disabled", false)
+		else:
+			col.disabled = false
 
 
 func _create_destructible_box(

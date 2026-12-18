@@ -95,8 +95,8 @@ func _fire_primary() -> void:
 	var mortar_dir: Vector3 = (forward.normalized() + Vector3(0.0, 0.12, 0.0)).normalized()
 	_spawn_projectile({
 		"direction": mortar_dir,
-		"speed": 38.0,
-		"damage": 55.0,
+		"speed": 42.0,
+		"damage": 165.0,
 		"weapon_class": &"asv_mortar",
 		"structure_damage_multiplier": structure_damage_multiplier,
 		"can_clear_mines": false,

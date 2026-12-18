@@ -13,8 +13,9 @@ const NODE_TYPE_TOWER: StringName = &"firing_tower"
 
 const DEFAULT_CAPTURE_DURATION_SEC: float = 25.0
 const DEFAULT_RADAR_VISION_M: float = 48.0
-const DEFAULT_TOWER_VISION_M: float = 30.0
-const DEFAULT_TOWER_FIRE_RANGE_M: float = 32.0
+const DEFAULT_TOWER_VISION_M: float = 34.0
+const DEFAULT_TOWER_FIRE_RANGE_M: float = 60.0
+const DEFAULT_TOWER_HP_MAX: int = 800
 
 const COLOR_NEUTRAL: Color = Color(0.62, 0.68, 0.74, 1.0)
 const COLOR_BLUE: Color = Color(0.20, 0.55, 0.96, 1.0)
@@ -28,13 +29,17 @@ const COLOR_CONTESTED: Color = Color(0.96, 0.68, 0.14, 1.0)
 @export var capture_duration_sec: float = DEFAULT_CAPTURE_DURATION_SEC
 @export var vision_radius_m: float = DEFAULT_RADAR_VISION_M
 @export var fire_range_m: float = 0.0
-@export var fire_cooldown_sec: float = 0.85
-@export var damage_per_shot: float = 16.0
+@export var fire_cooldown_sec: float = 0.55
+@export var damage_per_shot: float = 32.0
+@export var hp_max: int = DEFAULT_TOWER_HP_MAX
 
+var hp: int = DEFAULT_TOWER_HP_MAX
+var is_destroyed: bool = false
 var owner_team_id: int = DataTypes.TEAM_NEUTRAL
 var capturing_team_id: int = DataTypes.TEAM_NEUTRAL
 var capture_progress_sec: float = 0.0
 var is_contested: bool = false
+var last_fired_projectile: Projectile = null
 
 var _occupants: Array[Node3D] = []
 var _fire_timer: float = 0.0
@@ -43,6 +48,8 @@ var _visual_root: Node3D = null
 var _body_mesh: CSGBox3D = null
 var _ring_mesh: CSGCylinder3D = null
 var _progress_bar_mesh: CSGBox3D = null
+var _hp_bar_bg: CSGBox3D = null
+var _hp_bar_fill: CSGBox3D = null
 var _beacon_mesh: CSGSphere3D = null
 var beacon_light: OmniLight3D = null
 var _body_material: StandardMaterial3D = null
@@ -77,17 +84,34 @@ func configure(params: Dictionary) -> void:
 	display_name = str(params.get("display_name", "CENTRAL RADAR" if node_type == NODE_TYPE_RADAR else "FIRING TOWER"))
 	capture_radius_m = maxf(2.0, float(params.get("capture_radius_m", 9.0)))
 	capture_duration_sec = maxf(1.0, float(params.get("capture_duration_sec", DEFAULT_CAPTURE_DURATION_SEC)))
+	hp_max = maxi(DEFAULT_TOWER_HP_MAX, int(params.get("hp", DEFAULT_TOWER_HP_MAX)))
+	hp = hp_max
+	is_destroyed = false
 	if node_type == NODE_TYPE_RADAR:
 		vision_radius_m = float(params.get("vision_radius_m", DEFAULT_RADAR_VISION_M))
 		fire_range_m = float(params.get("fire_range_m", 0.0))
 	else:
 		vision_radius_m = float(params.get("vision_radius_m", DEFAULT_TOWER_VISION_M))
-		fire_range_m = float(params.get("fire_range_m", DEFAULT_TOWER_FIRE_RANGE_M))
+		fire_range_m = maxf(55.0, float(params.get("fire_range_m", DEFAULT_TOWER_FIRE_RANGE_M)))
 	owner_team_id = DataTypes.TEAM_NEUTRAL
 	capturing_team_id = DataTypes.TEAM_NEUTRAL
 	capture_progress_sec = 0.0
 	is_contested = false
+	_ensure_collider()
 	_refresh_visuals()
+
+
+func take_damage(amount: float, _weapon_or_attacker: Variant = null, _killer_id: int = -1) -> float:
+	if is_destroyed or amount <= 0.0:
+		return 0.0
+	hp = maxi(0, hp - int(ceilf(amount)))
+	if hp <= 0:
+		is_destroyed = true
+		owner_team_id = DataTypes.TEAM_NEUTRAL
+		capturing_team_id = DataTypes.TEAM_NEUTRAL
+		capture_progress_sec = 0.0
+	_refresh_visuals()
+	return amount
 
 
 func get_progress_ratio() -> float:
@@ -97,7 +121,7 @@ func get_progress_ratio() -> float:
 
 
 func get_effective_vision_radius() -> float:
-	if owner_team_id == DataTypes.TEAM_NEUTRAL:
+	if is_destroyed or owner_team_id == DataTypes.TEAM_NEUTRAL:
 		return 0.0
 	return vision_radius_m
 
@@ -106,7 +130,7 @@ func _physics_process(delta: float) -> void:
 	var present_teams: Array[int] = _collect_present_teams()
 	step_capture(delta, present_teams)
 
-	if node_type == NODE_TYPE_TOWER and owner_team_id != DataTypes.TEAM_NEUTRAL and fire_range_m > 0.0:
+	if not is_destroyed and node_type == NODE_TYPE_TOWER and owner_team_id != DataTypes.TEAM_NEUTRAL and fire_range_m > 0.0:
 		_tick_tower_fire(delta)
 
 
@@ -154,6 +178,9 @@ func step_capture(delta: float, present_teams: Array) -> void:
 		owner_team_id = sole_team
 		capturing_team_id = DataTypes.TEAM_NEUTRAL
 		capture_progress_sec = 0.0
+		# Capturing restores/rebuilds the Tier 1 tower to full 800 HP
+		hp = hp_max
+		is_destroyed = false
 		captured.emit(node_id, node_type, owner_team_id, prev_owner)
 		_emit_capture_event()
 
@@ -185,17 +212,44 @@ func _tick_tower_fire(delta: float) -> void:
 	if target == null:
 		return
 	_fire_timer = fire_cooldown_sec
-	if target.has_method("take_damage"):
-		target.call("take_damage", damage_per_shot, &"autocannon", -1)
+
+	# Fire a real visible Projectile targeting both ground vehicles and airborne Helicopters
+	var muzzle_origin: Vector3 = global_position + Vector3(0.0, 6.2, 0.0)
+	var target_pos: Vector3 = target.global_position + Vector3(0.0, 0.7, 0.0)
+	var aim_dir: Vector3 = target_pos - muzzle_origin
+	if aim_dir.length_squared() < 0.001:
+		aim_dir = Vector3.FORWARD
+	aim_dir = aim_dir.normalized()
+
+	var proj := Projectile.new()
+	var parent_node: Node = get_parent() if get_parent() != null else self
+	parent_node.add_child(proj)
+	proj.global_position = muzzle_origin + aim_dir * 2.4
+	proj.configure({
+		"direction": aim_dir,
+		"speed": 68.0,
+		"damage": damage_per_shot,
+		"weapon_class": &"autocannon",
+		"structure_damage_multiplier": 0.5,
+		"owner_team_id": owner_team_id,
+		"owner_player_id": -1,
+		"owner_node_id": get_instance_id(),
+		"owner_node": self,
+		"can_clear_mines": false,
+		"max_lifetime": 2.0,
+		"impact_sfx_key": &"impact_light",
+	})
+	last_fired_projectile = proj
+
 	var events: Node = _get_game_events()
 	if events != null and events.has_signal(&"sfx_requested"):
 		events.emit_signal(&"sfx_requested", &"turret_fire", global_position, true)
 
 
 func _find_nearest_enemy_vehicle() -> Node3D:
-	if not is_inside_tree():
+	if not is_inside_tree() or get_tree() == null:
 		return null
-	var root_parent: Node = get_tree().current_scene
+	var root_parent: Node = get_tree().root
 	if root_parent == null:
 		return null
 	var best: Node3D = null
@@ -228,16 +282,32 @@ func _find_vehicles_recursive(root: Node) -> Array[Node]:
 
 
 func _ensure_collider() -> void:
-	if get_node_or_null("CollisionShape3D") != null:
-		return
-	var col := CollisionShape3D.new()
-	col.name = "CollisionShape3D"
-	var cyl := CylinderShape3D.new()
-	cyl.radius = capture_radius_m
-	cyl.height = 10.0
-	col.shape = cyl
-	col.position = Vector3(0.0, 5.0, 0.0)
-	add_child(col)
+	if get_node_or_null("CollisionShape3D") == null:
+		var col := CollisionShape3D.new()
+		col.name = "CollisionShape3D"
+		var cyl := CylinderShape3D.new()
+		cyl.radius = capture_radius_m
+		cyl.height = 10.0
+		col.shape = cyl
+		col.position = Vector3(0.0, 5.0, 0.0)
+		add_child(col)
+
+	if node_type == NODE_TYPE_TOWER and get_node_or_null("TowerHitbox") == null:
+		var hitbox := StaticBody3D.new()
+		hitbox.name = "TowerHitbox"
+		hitbox.collision_layer = 0
+		hitbox.set_collision_layer_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+		hitbox.collision_mask = 0
+		hitbox.set_meta("damage_target", self)
+		hitbox.add_to_group("destructible_structures")
+		var hcol := CollisionShape3D.new()
+		hcol.name = "HitboxShape"
+		var hbox := BoxShape3D.new()
+		hbox.size = Vector3(2.8, 6.5, 2.8)
+		hcol.shape = hbox
+		hcol.position = Vector3(0.0, 3.25, 0.0)
+		hitbox.add_child(hcol)
+		add_child(hitbox)
 
 
 func _process(delta: float) -> void:
@@ -325,11 +395,39 @@ func _ensure_visuals() -> void:
 	_progress_bar_mesh.visible = false
 	_visual_root.add_child(_progress_bar_mesh)
 
+	# World-space HP bar for destructible Tier 1 Firing Towers (800 HP)
+	_hp_bar_bg = CSGBox3D.new()
+	_hp_bar_bg.name = "TowerHPBarBG"
+	_hp_bar_bg.size = Vector3(5.6, 0.42, 0.25)
+	_hp_bar_bg.position = Vector3(0.0, 8.6, 0.0)
+	_hp_bar_bg.use_collision = false
+	var bg_mat := StandardMaterial3D.new()
+	bg_mat.albedo_color = Color(0.06, 0.08, 0.10, 0.92)
+	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_hp_bar_bg.material = bg_mat
+	_hp_bar_bg.visible = (node_type == NODE_TYPE_TOWER)
+	_visual_root.add_child(_hp_bar_bg)
+
+	_hp_bar_fill = CSGBox3D.new()
+	_hp_bar_fill.name = "TowerHPBarFill"
+	_hp_bar_fill.size = Vector3(5.4, 0.34, 0.30)
+	_hp_bar_fill.position = Vector3(0.0, 8.6, 0.0)
+	_hp_bar_fill.use_collision = false
+	var fill_mat := StandardMaterial3D.new()
+	fill_mat.albedo_color = Color(0.24, 0.88, 0.42, 1.0)
+	fill_mat.emission_enabled = true
+	fill_mat.emission = Color(0.24, 0.88, 0.42, 1.0)
+	fill_mat.emission_energy_multiplier = 1.6
+	fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_hp_bar_fill.material = fill_mat
+	_hp_bar_fill.visible = (node_type == NODE_TYPE_TOWER)
+	_visual_root.add_child(_hp_bar_fill)
+
 
 func _refresh_visuals() -> void:
 	var owner_color: Color = _team_color(owner_team_id)
 	if _body_material != null:
-		_body_material.albedo_color = owner_color
+		_body_material.albedo_color = Color(0.18, 0.18, 0.20, 1.0) if is_destroyed else owner_color
 	if _ring_material != null:
 		var ring_col: Color = COLOR_CONTESTED if is_contested else (_team_color(capturing_team_id) if capturing_team_id != DataTypes.TEAM_NEUTRAL else owner_color)
 		_ring_material.albedo_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.48)
@@ -337,16 +435,40 @@ func _refresh_visuals() -> void:
 	if _beacon_material != null:
 		_beacon_material.albedo_color = beacon_col
 		_beacon_material.emission = beacon_col
+	if _beacon_mesh != null:
+		_beacon_mesh.visible = not is_destroyed
 	if beacon_light != null:
 		beacon_light.light_color = beacon_col
+		beacon_light.visible = not is_destroyed
 	if _progress_bar_mesh != null:
 		var ratio: float = get_progress_ratio()
-		_progress_bar_mesh.visible = ratio > 0.01 or is_contested
+		_progress_bar_mesh.visible = (not is_destroyed) and (ratio > 0.01 or is_contested)
 		_progress_bar_mesh.scale = Vector3(maxf(0.05, ratio), 1.0, 1.0)
 		if _bar_material != null:
 			var bar_col: Color = COLOR_CONTESTED if is_contested else _team_color(capturing_team_id)
 			_bar_material.albedo_color = bar_col
 			_bar_material.emission = bar_col
+	if _hp_bar_bg != null and _hp_bar_fill != null:
+		var show_hp: bool = (node_type == NODE_TYPE_TOWER) and not is_destroyed
+		_hp_bar_bg.visible = show_hp
+		_hp_bar_fill.visible = show_hp
+		if show_hp:
+			var hp_ratio: float = clampf(float(hp) / float(maxi(1, hp_max)), 0.0, 1.0)
+			_hp_bar_fill.scale = Vector3(maxf(0.02, hp_ratio), 1.0, 1.0)
+			var bar_color: Color = Color(0.24, 0.88, 0.42, 1.0)
+			if hp_ratio < 0.35:
+				bar_color = Color(0.95, 0.22, 0.20, 1.0)
+			elif hp_ratio < 0.65:
+				bar_color = Color(0.95, 0.72, 0.16, 1.0)
+			var fmat := _hp_bar_fill.material as StandardMaterial3D
+			if fmat != null:
+				fmat.albedo_color = bar_color
+				fmat.emission = bar_color
+	var hitbox: Node = get_node_or_null("TowerHitbox")
+	if hitbox != null:
+		var hcol := hitbox.get_node_or_null("HitboxShape") as CollisionShape3D
+		if hcol != null:
+			hcol.disabled = is_destroyed
 
 
 func _team_color(tid: int) -> Color:

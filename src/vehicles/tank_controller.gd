@@ -3,8 +3,8 @@ extends VehicleBase
 ## Battle Tank controller: all-rounder combatant with hull steering decoupled
 ## from an independent 360-degree TurretPivot capable of engaging ground and air targets.
 
-const DEFAULT_TURRET_TURN_RATE_DEG: float = 50.0
-const MAX_TURRET_TURN_RATE_DEG: float = 50.0
+const DEFAULT_TURRET_TURN_RATE_DEG: float = 110.0
+const MAX_TURRET_TURN_RATE_DEG: float = 110.0
 
 var turret_pivot: Node3D = null
 var _turret_visual_pivot: Node3D = null
@@ -94,8 +94,8 @@ func _fire_primary() -> void:
 	var fire_dir: Vector3 = get_turret_aim_direction()
 	_spawn_projectile({
 		"direction": fire_dir,
-		"speed": 58.0,
-		"damage": 45.0,
+		"speed": 62.0,
+		"damage": 205.0,
 		"weapon_class": &"tank_cannon",
 		"structure_damage_multiplier": structure_damage_multiplier,
 		"can_clear_mines": false,
@@ -111,8 +111,8 @@ func _fire_secondary() -> void:
 	var elevated_dir: Vector3 = (flat_dir + Vector3(0.0, 0.24, 0.0)).normalized()
 	_spawn_projectile({
 		"direction": elevated_dir,
-		"speed": 72.0,
-		"damage": 28.0,
+		"speed": 74.0,
+		"damage": 75.0,
 		"weapon_class": &"tank_cannon",
 		"structure_damage_multiplier": structure_damage_multiplier,
 		"can_clear_mines": false,

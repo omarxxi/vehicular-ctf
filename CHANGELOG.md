@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6.4] - 2026-12-18 — Bridge Physics, Damage Rebalance, Tower Tiers & BotBrain FoW Fairness
+
+### Fixed & Improved
+- **Bridge Blockers & Deep-Water Limbo (`src/maps/map_builder.gd`, `src/vehicles/jeep_controller.gd`):**
+  - Disabled `LAYER_WATER_SURFACE` and `WaterBlockerShape` underneath intact `bridge_destructible` tiles (re-enabling only when a bridge is destroyed in 1P CPU mode), allowing Tank and ASV to cross bridges smoothly with zero invisible wall collisions.
+  - Updated `JeepController` to check `GroundSupportProbe` (`LAYER_TERRAIN_GROUND`) before setting `is_in_water = true` (preventing bridges from activating water mode or `WaterPontoonVisual`) and added a hard abyss catch-plane clamp (`y < -2.5 -> y = -0.4, velocity.y = 0.0`).
+- **1000 HP Weapon Damage Rebalance (`src/vehicles/vehicle_base.gd`, `src/vehicles/*_controller.gd`):**
+  - Raised `tank_cannon` vs `ARMOR_HEAVY` to `1.0` and `light_mg`/`autocannon` vs `ARMOR_HEAVY` floor to `0.40`; rebalanced base weapon damages (Tank `205.0`, ASV mortar `165.0`, Jeep MG `28.0`, Helicopter autocannon `34.0` / micro-missiles `85.0` × 2) so Tank breaks a `1000 HP` ASV in ~10 shots and Flag Buildings visibly drain on every hit.
+- **Tier 1 & Tier 2 Defensive Towers (`src/objectives/capture_node.gd`, `src/maps/base_turret.gd`, `data/turrets.json`, `data/maps/map_01_coastal_bastion.json`, `src/vehicles/projectile.gd`):**
+  - Upgraded Tier 1 Neutral Firing Towers (`CaptureNode`) to destructible `800 HP` with a world-space HP bar, `TowerHitbox`, `60m` engagement range, targeting both ground and air units with real visible `Projectile` rounds (`32` dmg/shot).
+  - Upgraded Tier 2 Base Defense Turrets (`BaseTurret`) to `1000 HP`, `68–74m` range, high DPS (`48–58` dmg/shot), and dedicated Anti-Air coverage at both home bases.
+- **Tank Turret Responsiveness & Jeep Mouse Aim (`src/vehicles/tank_controller.gd`, `data/vehicles/tank.json`, `src/vehicles/jeep_controller.gd`):**
+  - Raised Tank turret turn rate cap to `110.0 deg/s` (smoothly clamped via `angle_difference` + `move_toward` with zero wobble) and wired Jeep primary fire to respect mouse `aim_dir` when `use_mouse_aim` is enabled.
+- **`BotBrain` Fog of War Fairness & Vehicle Variety (`src/main.gd`, `src/ai/bot_brain.gd`):**
+  - Ticked `FogOfWarManager` before `BotBrain` and gated `has_enemy` on `fog_of_war.is_point_visible_to_team(TEAM_RED, ...)` so the CPU never cheat-tracks hidden players.
+  - Added assault vehicle rotation (`Tank`, `ASV`, `Helicopter`, plus `Jeep` for exposed flags) in `BotBrain.choose_recommended_vehicle()`.
+- **Headless Integration Tests (`tests/integration/test_m264_physics_combat_ai.gd`):** Added 5 deterministic headless integration tests covering all fixes and wired into `tests/run_tests.gd`.
+
 ## [0.2.6.3] - 2026-12-18 — Combat, Resupply, Flag Building, Turrets & BotBrain Stabilization
 
 ### Fixed

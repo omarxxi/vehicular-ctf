@@ -96,8 +96,23 @@ func _ensure_jeep_nodes() -> void:
 		add_child(water_probe_ray)
 
 
-func _apply_movement(delta: float, move_input: Vector2, _aim_dir: Vector3) -> void:
-	if water_probe_ray != null and is_inside_tree():
+var _last_aim_dir: Vector3 = Vector3.ZERO
+
+
+func _apply_movement(delta: float, move_input: Vector2, aim_dir: Vector3) -> void:
+	if aim_dir.length_squared() > 0.001:
+		_last_aim_dir = Vector3(aim_dir.x, 0.0, aim_dir.z).normalized()
+
+	var on_solid_ground: bool = false
+	var g_probe: RayCast3D = get_node_or_null("GroundSupportProbe") as RayCast3D
+	if g_probe != null and is_inside_tree():
+		g_probe.force_raycast_update()
+		on_solid_ground = g_probe.is_colliding()
+
+	if on_solid_ground:
+		# Intact bridges and terrain slabs are solid ground — never trigger deep-water float or pontoons
+		set_in_water(false)
+	elif water_probe_ray != null and is_inside_tree():
 		water_probe_ray.force_raycast_update()
 		set_in_water(water_probe_ray.is_colliding())
 
@@ -120,6 +135,7 @@ func _apply_movement(delta: float, move_input: Vector2, _aim_dir: Vector3) -> vo
 		elif is_in_water:
 			velocity.y = clampf((-0.4 - global_position.y) * 6.0, -4.0, 4.0)
 		move_and_slide()
+		_enforce_abyss_floor_clamp()
 		return
 
 	var max_speed: float = get_effective_max_speed()
@@ -154,16 +170,27 @@ func _apply_movement(delta: float, move_input: Vector2, _aim_dir: Vector3) -> vo
 		velocity.y = 0.0
 
 	move_and_slide()
+	_enforce_abyss_floor_clamp()
+
+
+func _enforce_abyss_floor_clamp() -> void:
+	# Hard catch-plane so a Jeep can NEVER fall endlessly into limbo over deep water
+	if global_position.y < -2.5:
+		global_position.y = -0.4
+		velocity.y = 0.0
+		set_in_water(true)
 
 
 func _fire_primary() -> void:
 	var fire_dir: Vector3 = -global_transform.basis.z
+	if use_mouse_aim and _last_aim_dir.length_squared() > 0.001:
+		fire_dir = _last_aim_dir
 	fire_dir.y = 0.0
-	fire_dir = fire_dir.normalized()
+	fire_dir = fire_dir.normalized() if fire_dir.length_squared() > 0.001 else Vector3.FORWARD
 	_spawn_projectile({
 		"direction": fire_dir,
 		"speed": 65.0,
-		"damage": 18.0,
+		"damage": 28.0,
 		"weapon_class": &"light_mg",
 		"structure_damage_multiplier": structure_damage_multiplier,
 		"can_clear_mines": false,

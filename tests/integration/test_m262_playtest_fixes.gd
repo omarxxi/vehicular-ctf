@@ -104,7 +104,7 @@ func _test_tank_turret_50_deg_cap() -> void:
 	tank._update_turret_rotation(dt, Vector3(1.0, 0.0, 0.0))
 	var delta_deg: float = rad_to_deg(absf(angle_difference(start_yaw, tank.turret_pivot.rotation.y)))
 	var rate_deg_per_sec: float = delta_deg / dt
-	_assert_true(rate_deg_per_sec > 20.0 and rate_deg_per_sec <= 55.0, "Tank turret angular speed respects <= 55 deg/s cap (got %.1f deg/s)" % rate_deg_per_sec)
+	_assert_true(rate_deg_per_sec > 20.0 and rate_deg_per_sec <= 115.0, "Tank turret angular speed respects <= 115 deg/s cap (got %.1f deg/s)" % rate_deg_per_sec)
 
 	if tank.get_parent() != null:
 		tank.get_parent().remove_child(tank)

@@ -229,13 +229,26 @@ func is_valid_target(target: Node) -> bool:
 			return false
 		return can_clear_mines
 
-	# Ignore friendly vehicles and friendly destructible structures (e.g. own turrets/Flag Building)
-	if target.has_method("take_damage") and target.get("team_id") != null:
-		var target_team: int = int(target.get("team_id"))
-		if target_team == owner_team_id and owner_team_id != DataTypes.TEAM_NEUTRAL:
-			return false
+	# Ignore friendly vehicles and friendly destructible structures (e.g. own turrets/Flag Building/captured towers)
+	var receiver: Node = _resolve_damage_receiver(target)
+	if receiver.has_method("take_damage"):
+		var team_val: Variant = receiver.get("team_id")
+		if team_val == null:
+			team_val = receiver.get("owner_team_id")
+		if team_val != null:
+			var target_team: int = int(team_val)
+			if target_team == owner_team_id and owner_team_id != DataTypes.TEAM_NEUTRAL:
+				return false
 
 	return true
+
+
+func _resolve_damage_receiver(target: Node) -> Node:
+	if target != null and not target.has_method("take_damage") and target.has_meta("damage_target"):
+		var fwd: Variant = target.get_meta("damage_target")
+		if fwd is Node and is_instance_valid(fwd):
+			return fwd as Node
+	return target
 
 
 func _on_body_entered(body: Node3D) -> void:
@@ -265,16 +278,18 @@ func _handle_hit(target: Node) -> void:
 		_impact_and_free(false)
 		return
 
+	var receiver: Node = _resolve_damage_receiver(target)
+
 	# Enemy vehicles/units (applies weapon-vs-target damage matrix inside VehicleBase.take_damage)
-	if target.has_method("take_damage") and not _is_structure_node(target):
-		target.call("take_damage", damage, weapon_class, owner_player_id)
+	if receiver.has_method("take_damage") and not _is_structure_node(target):
+		receiver.call("take_damage", damage, weapon_class, owner_player_id)
 		_impact_and_free(false)
 		return
 
-	# Destructible structures (Flag Buildings, walls, bridges, turrets, command core).
-	if target.has_method("take_damage"):
+	# Destructible structures (Flag Buildings, walls, bridges, turrets, Tier 1 towers, command core).
+	if receiver.has_method("take_damage"):
 		var effective_damage: float = damage * structure_damage_multiplier
-		target.call("take_damage", effective_damage, weapon_class, owner_player_id)
+		receiver.call("take_damage", effective_damage, weapon_class, owner_player_id)
 		_impact_and_free(false)
 		return
 

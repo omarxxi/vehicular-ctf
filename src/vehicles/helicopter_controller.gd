@@ -161,7 +161,7 @@ func _fire_primary() -> void:
 	_spawn_projectile({
 		"direction": fire_dir,
 		"speed": 68.0,
-		"damage": 10.0,
+		"damage": 34.0,
 		"weapon_class": &"autocannon",
 		"structure_damage_multiplier": structure_damage_multiplier,
 		"can_clear_mines": can_clear_mines,
@@ -182,8 +182,8 @@ func _fire_secondary() -> void:
 	for side: float in [-0.8, 0.8]:
 		var proj: Projectile = _spawn_projectile({
 			"direction": fire_dir,
-			"speed": 52.0,
-			"damage": 32.0,
+			"speed": 56.0,
+			"damage": 85.0,
 			"weapon_class": &"micro_missile",
 			"structure_damage_multiplier": structure_damage_multiplier,
 			"can_clear_mines": false,

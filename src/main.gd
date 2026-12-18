@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.2.6.3"
+const APP_VERSION_TAG: String = "v0.2.6.4"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -169,9 +169,9 @@ func _physics_process(delta: float) -> void:
 
 	_tick_respawn_timers(delta)
 	_tick_human_controls()
+	_tick_fog_of_war()
 	_tick_bot_controller(delta)
 	_tick_capture_pads()
-	_tick_fog_of_war()
 	_tick_ui_and_minimap()
 	_update_dynamic_music()
 
@@ -569,10 +569,17 @@ func _tick_bot_controller(delta: float = 0.016) -> void:
 	bot_vehicle.is_in_bay = false
 	bot_brain.update_navigation_tick(bot_vehicle.global_position, delta)
 
-	# Feed live tactical context (enemy player, uncaptured neutral nodes, owned count, and resupply hysteresis)
+	# Feed live tactical context (strictly respecting Team 2 Fog of War visibility!)
 	var enemy_v: VehicleBase = get_active_vehicle(DataTypes.TEAM_BLUE)
-	var has_enemy: bool = (enemy_v != null and not enemy_v.is_destroyed)
-	var enemy_pos: Vector3 = enemy_v.global_position if has_enemy else Vector3.ZERO
+	var has_enemy: bool = false
+	var enemy_pos: Vector3 = Vector3.ZERO
+	if enemy_v != null and not enemy_v.is_destroyed:
+		var visible_to_bot: bool = true
+		if fog_of_war != null:
+			visible_to_bot = fog_of_war.is_point_visible_to_team(DataTypes.TEAM_RED, enemy_v.global_position)
+		if visible_to_bot:
+			has_enemy = true
+			enemy_pos = enemy_v.global_position
 	var uncaptured_nodes: Array = []
 	var owned_neutral_count: int = 0
 	if map_builder != null:
