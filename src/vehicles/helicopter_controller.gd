@@ -113,14 +113,15 @@ func _apply_movement(delta: float, move_input: Vector2, aim_dir: Vector3) -> voi
 			rotation.y = wrapf(rotation.y + move_toward(0.0, diff, max_yaw_step), -PI, PI)
 
 	# Gentle banking roll/pitch on VisualRoot tied to local velocity
-	if visual_root != null and is_instance_valid(visual_root):
+	var vr: Node3D = get_node_or_null("VisualRoot") as Node3D
+	if vr != null and is_instance_valid(vr):
 		var local_vel: Vector3 = global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
 		var speed_denom: float = maxf(max_speed, 1.0)
 		var target_roll: float = clampf(-local_vel.x / speed_denom, -1.0, 1.0) * MAX_BANK_ROLL_RAD
 		var target_pitch: float = clampf(local_vel.z / speed_denom, -1.0, 1.0) * MAX_BANK_PITCH_RAD
 		var bank_blend: float = clampf(delta * 6.5, 0.0, 1.0)
-		visual_root.rotation.z = lerpf(visual_root.rotation.z, target_roll, bank_blend)
-		visual_root.rotation.x = lerpf(visual_root.rotation.x, target_pitch, bank_blend)
+		vr.rotation.z = lerpf(vr.rotation.z, target_roll, bank_blend)
+		vr.rotation.x = lerpf(vr.rotation.x, target_pitch, bank_blend)
 
 	move_and_slide()
 
