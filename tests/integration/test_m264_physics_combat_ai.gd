@@ -259,9 +259,9 @@ func _test_bot_brain_fow_fairness_and_vehicle_variety() -> void:
 		main_node.call("_tick_bot_controller", 0.016)
 		_assert_true(brain.has_enemy_vehicle, "BotBrain receives has_enemy == true when player enters Team 2 FoW")
 
-		# 3. Verify choose_recommended_vehicle() rotates non-ASV units (Tank, ASV, Helicopter)
+		# 3. Verify choose_recommended_vehicle() rotates non-ASV units (Tank, ASV, Helicopter, Jeep)
 		var picks: Array[StringName] = []
-		for _i: int in range(3):
+		for _i: int in range(4):
 			picks.append(brain.choose_recommended_vehicle())
 		var has_non_asv: bool = picks.has(&"tank") or picks.has(&"helicopter")
 		_assert_true(has_non_asv and picks.has(&"tank") and picks.has(&"asv") and picks.has(&"helicopter"), "BotBrain rotates assault deployments across Tank, ASV, and Helicopter (%s)" % str(picks))
