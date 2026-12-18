@@ -19,3 +19,9 @@ signal vehicle_bay_requested(player_id: int, team_id: int, action: StringName)
 
 @warning_ignore("unused_signal")
 signal sfx_requested(event_key: StringName, world_pos: Vector3, is_spatial: bool)
+
+@warning_ignore("unused_signal")
+signal capture_node_changed(node_id: StringName, node_type: StringName, owner_team_id: int, world_pos: Vector3)
+
+@warning_ignore("unused_signal")
+signal announcer_callout(callout_key: StringName, subtitle_text: String)

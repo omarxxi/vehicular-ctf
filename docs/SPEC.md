@@ -101,7 +101,7 @@ All bindings are registered in Godot's `InputMap` and persisted in `user://setti
 | `fire_secondary` | `LB` or `B` | Right Mouse Button (`RMB`) or `Space` | Jeep: Turbo; Tank: Coaxial/AA burst; ASV: Deploy Mine; Heli: Micro-Missiles. |
 | `bay_interact` | `X` | `E` | Enter Home Base Resupply Bay (when inside bay trigger zone) or exit bay into battlefield. |
 | `vehicle_swap_next` / `vehicle_swap_prev` | `D-Pad Right` / `D-Pad Left` | `Q` / `Tab` (or `1`–`4` direct select in bay) | Cycles available vehicles while inside Home Base Vehicle Bay. |
-| `camera_zoom_in` / `camera_zoom_out` | `D-Pad Up` / `D-Pad Down` | Mouse Wheel Up / Down (or `+` / `-`) | Adjusts tactical chase/isometric camera height within clamped bounds (`[18m, 34m]`). |
+| `camera_zoom_in` / `camera_zoom_out` | `D-Pad Up` / `D-Pad Down` | Mouse Wheel Up / Down (or `+` / `-`) | Adjusts pulled-back tactical overhead camera height within clamped bounds (`[26m, 56m]`, default `38m`; FPV formally discarded per ADR-001). |
 | `pause` | `Start` / `Menu` | `Esc` | Opens Pause / Settings overlay (pauses simulation in PvCPU and Local 2P). |
 | `hud_toggle` | `Back` / `Select` | `H` | Toggles minimal HUD / minimap visibility (per charter). |
 
@@ -110,9 +110,10 @@ All bindings are registered in Godot's `InputMap` and persisted in `user://setti
 ## 5. Fuel, Ammo Depletion & Home-Base Resupply Bay Rules
 
 ### 5.1 Fuel System
-- Every vehicle spawns with `fuel = fuel_max`.
-- Fuel drains continuously while moving (`fuel_drain_move_per_sec`) and at a low idle rate (`fuel_drain_idle_per_sec` — higher for Helicopter hover than ground idle).
-- **Low Fuel Warning:** At `<= 25%` fuel, HUD flashes fuel gauge and triggers `AudioManager` key `ui_low_fuel_warning`.
+- Every vehicle spawns/deploys from a bay with `fuel = fuel_max` (100% immediate refill).
+- Fuel drains strictly multiplied by `delta` while actively moving (`fuel_drain_move_per_sec`), tuned so a full tank lasts **150–240 seconds** of active movement (`jeep: 180s`, `tank: 200s`, `asv: 240s`, `helicopter: 150s`).
+- **Zero Idle / Bay Drain:** Fuel **stops draining** while stationary/idle (`fuel_drain_idle_per_sec = 0.0`) or while parked inside a friendly `ResupplyBay`.
+- **Low Fuel Warning:** At `<= 25%` fuel, HUD pulses the fuel gauge and triggers `AudioManager` key `ui_low_fuel_warning` + `AnnouncerService` callout.
 - **Fuel Depletion (`fuel == 0`):**
   - **Ground Vehicles (`jeep`, `tank`, `asv`):** Engine stalls (`speed = 0`); player may self-destruct (`bay_interact` hold `1.5s`) to respawn at bay or wait to be destroyed.
   - **Air Vehicles (`helicopter`):** Loses rotor lift and crashes within `2.0s`, triggering `unit_destroyed` (high-risk penalty for overextending air units).
@@ -124,6 +125,22 @@ All bindings are registered in Godot's `InputMap` and persisted in `user://setti
 
 ### 5.3 Home-Base Resupply & Vehicle Bay
 - Each Home Base contains a **Resupply / Vehicle Bay Zone** (`Area3D`, `6m x 6m`) protected by friendly base turrets and an anti-spawn-camp perimeter.
-- **Passive Resupply (Drive-Through):** Entering the friendly bay zone automatically refills HP, fuel, and ammo at rapid rates (`+40% max/sec`, full refill in `2.5s`) accompanied by `bay_resupply_tick` SFX.
-- **Vehicle Swap (Bay Entry):** Pressing `bay_interact` inside the friendly bay zone pulls the active vehicle into the underground bay (invulnerable while selecting), opens the 4-slot Vehicle Selector HUD, and lets the player deploy a fresh vehicle (`jeep`, `tank`, `asv`, or `helicopter`).
+- **Passive Resupply (Drive-Through):** Entering the friendly bay zone halts fuel drain and refills HP, fuel, and ammo at rapid rates (`+40% max/sec`, full refill in `2.5s`) accompanied by `bay_resupply_tick` SFX.
+- **Vehicle Swap (Bay Entry):** Pressing `bay_interact` inside the friendly bay zone (or quick-bay key at home base) opens the interactive 4-slot Vehicle Bay stat-card modal (`[1]`–`[4]`, mouse click, or D-pad) to deploy a fresh 100%-fueled vehicle.
 - **Flag Carrier Bay Rule:** If a friendly Jeep enters the Home Base Capture Pad while carrying the enemy flag, the flag scores **immediately** before any bay interaction is required.
+
+---
+
+## 6. Fog of War & Neutral Capture Objectives (ADR-001)
+
+- **Per-Vehicle Vision Radii (`vision_radius`):** Enemy vehicles and mines outside friendly vision circles are hidden by Fog of War (`FogOfWarManager`):
+  - `jeep`: `34.0m` (widest FOV, fragile scout & flag carrier)
+  - `helicopter`: `30.0m`
+  - `tank`: `24.0m`
+  - `asv`: `18.0m` (narrowest FOV, heavy armor)
+  - Friendly Base Turrets: `32.0m`
+- **25-Second Neutral Capture Nodes (`CaptureNode`):**
+  - Standing inside a neutral or enemy capture ring uncontested for **`25.0s`** captures it for your team. Presence of both teams pauses progress (`CONTESTED`).
+  - **Central Sonar/Radar Station (`radar`):** Grants **`48.0m`** vision radius through Fog of War.
+  - **Mid-Lane Firing Towers (`firing_tower`, ×2):** Each grants **`30.0m`** vision radius and auto-fires on enemy vehicles in range.
+

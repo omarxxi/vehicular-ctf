@@ -490,5 +490,46 @@
       ],
       "min_depth_m": 12.0
     }
+  ],
+  "neutral_nodes": [
+    {
+      "id": "radar_center",
+      "node_type": "radar",
+      "display_name": "CENTRAL RADAR",
+      "tile": [
+        24,
+        16
+      ],
+      "capture_radius_m": 9.0,
+      "capture_duration_sec": 25.0,
+      "vision_radius_m": 48.0,
+      "fire_range_m": 0.0
+    },
+    {
+      "id": "tower_north",
+      "node_type": "firing_tower",
+      "display_name": "NORTH TOWER",
+      "tile": [
+        18,
+        10
+      ],
+      "capture_radius_m": 9.0,
+      "capture_duration_sec": 25.0,
+      "vision_radius_m": 30.0,
+      "fire_range_m": 32.0
+    },
+    {
+      "id": "tower_south",
+      "node_type": "firing_tower",
+      "display_name": "SOUTH TOWER",
+      "tile": [
+        29,
+        21
+      ],
+      "capture_radius_m": 9.0,
+      "capture_duration_sec": 25.0,
+      "vision_radius_m": 30.0,
+      "fire_range_m": 32.0
+    }
   ]
 }

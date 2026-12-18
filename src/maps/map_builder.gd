@@ -33,6 +33,7 @@ var structures: Dictionary = {}
 var turrets: Array[BaseTurret] = []
 var resupply_bays: Array[ResupplyBay] = []
 var capture_pads: Dictionary = {}
+var capture_nodes: Array[CaptureNode] = []
 
 
 func build_map(map_id: StringName) -> Node3D:
@@ -71,6 +72,7 @@ func build_from_map_data(map_data: DataTypes.MapData) -> Node3D:
 	map_root.add_child(objectives_root)
 
 	var tile_size: float = map_data.tile_size_m
+	_build_outer_apron(tiles_root, map_data.grid_width, map_data.grid_height, tile_size)
 	var wall_overrides: Dictionary = _index_destructible_walls(map_data.destructible_walls)
 	var bridge_tile_set: Dictionary = _index_bridge_tiles(map_data.destructible_bridges)
 
@@ -95,6 +97,7 @@ func build_from_map_data(map_data: DataTypes.MapData) -> Node3D:
 	_build_team_bases(structures_root, objectives_root, map_data.team_bases, tile_size)
 	_build_spawn_bays(objectives_root, map_data.spawn_bays, tile_size)
 	_build_turrets(structures_root, map_data.turrets, tile_size)
+	_build_neutral_nodes(objectives_root, map_data.neutral_nodes, tile_size)
 
 	return map_root
 
@@ -110,6 +113,7 @@ func clear_map() -> void:
 	turrets.clear()
 	resupply_bays.clear()
 	capture_pads.clear()
+	capture_nodes.clear()
 
 
 static func tile_to_world(tile: Vector2i, tile_size: float = 10.0, y: float = 0.0) -> Vector3:
@@ -554,3 +558,38 @@ func _get_data_registry() -> Node:
 	if not is_inside_tree():
 		return null
 	return get_node_or_null("/root/DataRegistry")
+
+
+func _build_outer_apron(tiles_root: Node3D, grid_width: int, grid_height: int, tile_size: float) -> void:
+	var map_w: float = float(maxi(1, grid_width)) * tile_size
+	var map_h: float = float(maxi(1, grid_height)) * tile_size
+	var pad: float = 180.0
+
+	var apron := Node3D.new()
+	apron.name = "OuterTerrainApron"
+	var visual_root := Node3D.new()
+	visual_root.name = "VisualRoot"
+	apron.add_child(visual_root)
+
+	var slab := CSGBox3D.new()
+	slab.name = "ApronSlab"
+	slab.size = Vector3(map_w + pad * 2.0, 0.5, map_h + pad * 2.0)
+	slab.position = Vector3(map_w * 0.5, -1.8, map_h * 0.5)
+	slab.use_collision = false
+	slab.material = _make_material(Color(0.14, 0.18, 0.21, 1.0))
+	visual_root.add_child(slab)
+	tiles_root.add_child(apron)
+
+
+func _build_neutral_nodes(objectives_root: Node3D, nodes_data: Array, tile_size: float) -> void:
+	for entry: Variant in nodes_data:
+		if not (entry is Dictionary):
+			continue
+		var d: Dictionary = entry as Dictionary
+		var tile: Vector2i = _parse_tile_coord(d.get("tile", [24, 16]))
+		var node := CaptureNode.new()
+		node.name = "CaptureNode_%s" % str(d.get("id", "neutral"))
+		node.position = tile_to_world(tile, tile_size, 0.0)
+		node.configure(d)
+		objectives_root.add_child(node)
+		capture_nodes.append(node)

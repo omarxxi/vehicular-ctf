@@ -365,6 +365,153 @@
       "volume_db": -4.0,
       "max_distance": 0.0,
       "loop": false
+    },
+    "unit_lost_laugh": {
+      "path": "res://assets/audio/sfx/unit_lost_laugh.wav",
+      "bus": "SFX",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "music_menu": {
+      "path": "res://assets/audio/music/music_menu.ogg",
+      "bus": "Music",
+      "volume_db": -8.0,
+      "max_distance": 0.0,
+      "loop": true
+    },
+    "music_jeep_chase": {
+      "path": "res://assets/audio/music/music_jeep_chase.ogg",
+      "bus": "Music",
+      "volume_db": -7.0,
+      "max_distance": 0.0,
+      "loop": true
+    },
+    "music_tank_march": {
+      "path": "res://assets/audio/music/music_tank_march.ogg",
+      "bus": "Music",
+      "volume_db": -7.5,
+      "max_distance": 0.0,
+      "loop": true
+    },
+    "music_asv_siege": {
+      "path": "res://assets/audio/music/music_asv_siege.ogg",
+      "bus": "Music",
+      "volume_db": -7.5,
+      "max_distance": 0.0,
+      "loop": true
+    },
+    "music_heli_raid": {
+      "path": "res://assets/audio/music/music_heli_raid.ogg",
+      "bus": "Music",
+      "volume_db": -7.0,
+      "max_distance": 0.0,
+      "loop": true
+    },
+    "music_flag_carrier": {
+      "path": "res://assets/audio/music/music_flag_carrier.ogg",
+      "bus": "Music",
+      "volume_db": -6.0,
+      "max_distance": 0.0,
+      "loop": true
+    },
+    "music_overtime": {
+      "path": "res://assets/audio/music/music_overtime.ogg",
+      "bus": "Music",
+      "volume_db": -6.0,
+      "max_distance": 0.0,
+      "loop": true
+    },
+    "voice_match_start": {
+      "path": "res://assets/audio/voice/voice_match_start.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_flag_stolen": {
+      "path": "res://assets/audio/voice/voice_flag_stolen.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_flag_dropped": {
+      "path": "res://assets/audio/voice/voice_flag_dropped.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_flag_returned": {
+      "path": "res://assets/audio/voice/voice_flag_returned.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_flag_scored": {
+      "path": "res://assets/audio/voice/voice_flag_scored.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_radar_captured": {
+      "path": "res://assets/audio/voice/voice_radar_captured.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_radar_lost": {
+      "path": "res://assets/audio/voice/voice_radar_lost.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_tower_captured": {
+      "path": "res://assets/audio/voice/voice_tower_captured.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_tower_lost": {
+      "path": "res://assets/audio/voice/voice_tower_lost.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_low_fuel": {
+      "path": "res://assets/audio/voice/voice_low_fuel.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_overtime": {
+      "path": "res://assets/audio/voice/voice_overtime.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_victory": {
+      "path": "res://assets/audio/voice/voice_victory.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "voice_defeat": {
+      "path": "res://assets/audio/voice/voice_defeat.wav",
+      "bus": "Voice",
+      "volume_db": 0.0,
+      "max_distance": 0.0,
+      "loop": false
     }
   }
 }

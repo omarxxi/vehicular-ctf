@@ -19,9 +19,11 @@ All gameplay balancing, map layouts, and audio mappings live in plain-text JSON 
 | `armor_class` | `string` | Yes | Enum: `"fragile"`, `"light"`, `"medium"`, `"heavy"`. |
 | `can_carry_flag` | `bool` | Yes | Must be `true` **only** for `jeep`. |
 | `can_clear_mines` | `bool` | Yes | Must be `true` **only** for `helicopter`. |
-| `fuel_max` | `float` | Yes | Maximum fuel units. |
-| `fuel_drain_move_per_sec` | `float` | Yes | Fuel consumed per second while moving. |
-| `fuel_drain_idle_per_sec` | `float` | Yes | Fuel consumed per second while stationary/hovering. |
+| `fuel_max` | `float` | Yes | Maximum fuel units (rebalanced for 150–240s active movement). |
+| `fuel_drain_move_per_sec` | `float` | Yes | Fuel consumed per second while actively moving (`fuel_max / drain` in `[150s, 240s]`). |
+| `fuel_drain_idle_per_sec` | `float` | Yes | Fuel consumed per second while idle (`0.0` in MVP so idle/bay vehicles never drain). |
+| `vision_radius` | `float` | Yes | Fog of War vision radius in meters (`jeep: 34.0`, `helicopter: 30.0`, `tank: 24.0`, `asv: 18.0`). |
+| `role_tag` | `string` | No | Tactical role badge shown in Vehicle Bay (`FLAG CARRIER`, `ALL-ROUNDER`, `BREACHER`, `MINE CLEARER`). |
 | `ammo_primary` | `int` | Yes | Maximum primary weapon rounds. |
 | `ammo_secondary` | `int` | Yes | Maximum secondary/special charges (mines, missiles, bursts). |
 | `domain` | `string` | Yes | Movement domain enum: `"ground"`, `"air"`, `"water"`. |
