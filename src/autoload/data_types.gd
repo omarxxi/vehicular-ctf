@@ -110,6 +110,7 @@ class MapData extends RefCounted:
 	var display_name: String = ""
 	var biome: StringName = &"coastal"
 	var time_of_day: StringName = &"day"
+	var default_weather: StringName = &"clear"
 	var tile_size_m: float = 10.0
 	var grid_width: int = 0
 	var grid_height: int = 0
@@ -131,6 +132,7 @@ class MapData extends RefCounted:
 		m.display_name = str(d.get("display_name", ""))
 		m.biome = StringName(str(d.get("biome", "coastal")).to_lower())
 		m.time_of_day = StringName(str(d.get("time_of_day", "day")).to_lower())
+		m.default_weather = StringName(str(d.get("weather", d.get("default_weather", "clear"))).to_lower())
 		m.tile_size_m = float(d.get("tile_size_m", 10.0))
 		m.grid_width = int(d.get("grid_width", 0))
 		m.grid_height = int(d.get("grid_height", 0))

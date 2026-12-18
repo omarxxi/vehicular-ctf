@@ -65,6 +65,8 @@ var _has_manual_aim: bool = false
 
 
 func _ready() -> void:
+	floor_max_angle = deg_to_rad(42.0)
+	add_to_group("vehicles")
 	_ensure_canonical_nodes()
 	load_vehicle_data(vehicle_id)
 	if is_player_controlled:
@@ -155,6 +157,8 @@ func toggle_headlights() -> bool:
 
 func get_effective_vision_radius(weather_vision_mult: float = 1.0, is_night: bool = false) -> float:
 	var base: float = vision_radius * clampf(weather_vision_mult, 0.5, 1.5)
+	if is_inside_tree() and global_position.y >= 3.0 and domain == DataTypes.DOMAIN_GROUND:
+		base *= 1.20
 	if is_night:
 		if headlights_enabled:
 			return base + 8.0
@@ -443,17 +447,31 @@ func _spawn_projectile(params: Dictionary) -> Projectile:
 	var base_pos: Vector3 = weapon_hardpoint.global_position if weapon_hardpoint != null else global_position
 	# Offset cleanly ahead of the muzzle (>= 1.6m) so the projectile starts well outside the shooter's AABB
 	var spawn_pos: Vector3 = base_pos + fire_dir * 1.8
-	# Flatten ground-vehicle projectiles onto a consistent combat plane (y = 1.2m) so bridge-to-ground
-	# and ground-to-tower shots never clip deck seams or miss low/high targets.
+	# Cross-elevation pitch auto-solve: if a 3D target_pos is supplied (or an enemy unit sits along our aim
+	# line on a different height tier), solve the 3D vector to target center-mass (+0.8m Y).
+	# Otherwise keep same-elevation ground shots on the crisp flat combat plane (base_y + 1.2m).
 	var is_ballistic: bool = float(params.get("gravity_scale", 0.0)) > 0.0
 	var is_homing: bool = params.has("homing_target")
 	if domain == DataTypes.DOMAIN_GROUND and not is_ballistic and not is_homing:
-		fire_dir.y = 0.0
-		if fire_dir.length_squared() < 0.0001:
-			fire_dir = -global_transform.basis.z
-			fire_dir.y = 0.0
-		fire_dir = fire_dir.normalized()
-		spawn_pos = Vector3(base_pos.x, 1.2, base_pos.z) + fire_dir * 1.8
+		var combat_y: float = 1.2 if global_position.y < 2.0 else (global_position.y + 1.2)
+		var flat_dir := Vector3(fire_dir.x, 0.0, fire_dir.z)
+		if flat_dir.length_squared() < 0.0001:
+			flat_dir = -global_transform.basis.z
+			flat_dir.y = 0.0
+		flat_dir = flat_dir.normalized()
+		spawn_pos = Vector3(base_pos.x, combat_y, base_pos.z) + flat_dir * 1.8
+
+		var solved_target: Variant = params.get("target_pos", null)
+		if solved_target == null:
+			solved_target = _find_aligned_elevation_target(spawn_pos, flat_dir)
+		if solved_target is Vector3:
+			var t_pt: Vector3 = (solved_target as Vector3) + Vector3(0.0, 0.8, 0.0)
+			if absf(t_pt.y - spawn_pos.y) > 0.65:
+				fire_dir = (t_pt - spawn_pos).normalized()
+			else:
+				fire_dir = flat_dir
+		else:
+			fire_dir = flat_dir
 
 	var merged: Dictionary = params.duplicate()
 	merged["direction"] = fire_dir
@@ -472,14 +490,41 @@ func _spawn_projectile(params: Dictionary) -> Projectile:
 	return proj
 
 
+func _find_aligned_elevation_target(origin: Vector3, flat_dir: Vector3) -> Variant:
+	if not is_inside_tree() or get_tree() == null or get_tree().root == null:
+		return null
+	var best_pos: Variant = null
+	var best_dist: float = 95.0
+	for node: Node in get_tree().get_nodes_in_group("vehicles"):
+		if not (node is Node3D) or node == self or bool(node.get("is_destroyed")):
+			continue
+		var t_val: Variant = node.get("team_id")
+		if t_val is int and int(t_val) == team_id and team_id != DataTypes.TEAM_NEUTRAL:
+			continue
+		var n_pos: Vector3 = (node as Node3D).global_position
+		if absf(n_pos.y - global_position.y) < 1.5:
+			continue
+		var delta_xz := Vector3(n_pos.x - origin.x, 0.0, n_pos.z - origin.z)
+		var dist: float = delta_xz.length()
+		if dist < 2.0 or dist > best_dist:
+			continue
+		if delta_xz.normalized().dot(flat_dir) >= 0.94:
+			best_dist = dist
+			best_pos = n_pos
+	return best_pos
+
+
 func _spawn_muzzle_flash(world_pos: Vector3, weapon_class: StringName) -> void:
 	if not is_inside_tree():
 		return
 	var parent_node: Node = get_parent()
 	if parent_node == null:
 		return
+	var flash_host := AutoFreeVFX.new()
+	flash_host.name = &"MuzzleFlashVFX"
+	flash_host.lifetime_sec = 0.07
+	flash_host.position = world_pos
 	var flash := MeshInstance3D.new()
-	flash.name = &"MuzzleFlashVFX"
 	var sphere := SphereMesh.new()
 	var rad: float = 0.72 if weapon_class in [&"tank_cannon", &"asv_mortar", &"micro_missile"] else 0.38
 	sphere.radius = rad
@@ -492,15 +537,8 @@ func _spawn_muzzle_flash(world_pos: Vector3, weapon_class: StringName) -> void:
 	mat.emission = Color(1.0, 0.78, 0.25, 1.0)
 	mat.emission_energy_multiplier = 4.0
 	flash.material_override = mat
-	flash.position = world_pos
-	parent_node.add_child(flash)
-	var tree: SceneTree = get_tree()
-	if tree != null:
-		var t: SceneTreeTimer = tree.create_timer(0.07, true)
-		t.timeout.connect(func() -> void:
-			if is_instance_valid(flash):
-				flash.queue_free()
-		)
+	flash_host.add_child(flash)
+	parent_node.add_child(flash_host)
 
 
 func _check_deep_water_sinking(delta: float) -> void:

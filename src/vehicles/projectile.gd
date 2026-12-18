@@ -56,7 +56,7 @@ func configure(params: Dictionary) -> void:
 		homing_target = null
 	homing_turn_rate_deg = float(params.get("homing_turn_rate_deg", homing_turn_rate_deg))
 	can_clear_mines = bool(params.get("can_clear_mines", can_clear_mines))
-	max_lifetime = maxf(0.1, float(params.get("max_lifetime", max_lifetime)))
+	max_lifetime = clampf(float(params.get("max_lifetime", max_lifetime)), 0.1, 3.0)
 	gravity_scale = float(params.get("gravity_scale", gravity_scale))
 	impact_sfx_key = StringName(str(params.get("impact_sfx_key", String(impact_sfx_key))))
 
@@ -73,14 +73,12 @@ func configure(params: Dictionary) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _has_impacted:
-		return
-	# Hard failsafe: always increment lifetime even if unconfigured so rounds can never hover forever
+	# Hard failsafe: increment lifetime UNCONDITIONALLY before any early return so no bullet can ever persist
 	_elapsed += delta
-	if _elapsed >= max_lifetime:
+	if _elapsed >= clampf(max_lifetime, 0.1, 3.0):
 		queue_free()
 		return
-	if not _configured:
+	if _has_impacted or not _configured:
 		return
 
 	# Optional homing steering for Tier-2 AA missiles (smoothly curves toward airborne target)
@@ -255,6 +253,10 @@ func is_valid_target(target: Node) -> bool:
 	if target is Projectile:
 		return false
 
+	# Ignore elevation ramp colliders so cross-elevation shots never clip ramp surfaces
+	if target.is_in_group("elevation_ramps"):
+		return false
+
 	# Non-solid trigger Area3Ds (ResupplyBay, CaptureNode, FlagController, MineScannerArea, InteractionArea, DetectionArea)
 	# must NEVER detonate projectiles; only Landmine Area3Ds can be hit (and only when can_clear_mines == true).
 	if target is Area3D:
@@ -262,18 +264,25 @@ func is_valid_target(target: Node) -> bool:
 			return false
 		return can_clear_mines
 
-	# Ignore friendly vehicles and friendly destructible structures (e.g. own turrets/Flag Building/captured towers)
+	# Ignore friendly vehicles AND friendly destructible structures (Flag Building, Command Core, allied turrets/towers)
 	var receiver: Node = _resolve_damage_receiver(target)
-	if receiver.has_method("take_damage"):
-		var team_val: Variant = receiver.get("team_id")
-		if team_val == null:
-			team_val = receiver.get("owner_team_id")
-		if team_val != null:
-			var target_team: int = int(team_val)
-			if target_team == owner_team_id and owner_team_id != DataTypes.TEAM_NEUTRAL:
-				return false
+	if _is_friendly_target(receiver):
+		return false
 
 	return true
+
+
+func _is_friendly_target(receiver: Node) -> bool:
+	if receiver == null or not is_instance_valid(receiver):
+		return false
+	if owner_team_id == DataTypes.TEAM_NEUTRAL:
+		return false
+	var team_val: Variant = receiver.get("team_id")
+	if team_val == null:
+		team_val = receiver.get("owner_team_id")
+	if team_val is int and int(team_val) == owner_team_id:
+		return true
+	return false
 
 
 func _resolve_damage_receiver(target: Node) -> Node:
@@ -312,6 +321,9 @@ func _handle_hit(target: Node) -> void:
 		return
 
 	var receiver: Node = _resolve_damage_receiver(target)
+	# Explicit secondary friendly-fire guard right before take_damage()
+	if _is_friendly_target(receiver):
+		return
 
 	# Enemy vehicles/units (applies weapon-vs-target damage matrix inside VehicleBase.take_damage)
 	if receiver.has_method("take_damage") and not _is_structure_node(target):
@@ -363,8 +375,9 @@ func _spawn_impact_burst(is_water: bool) -> void:
 	var parent_node: Node = get_parent()
 	if parent_node == null or not is_inside_tree():
 		return
-	var burst := Node3D.new()
+	var burst := AutoFreeVFX.new()
 	burst.name = &"ImpactBurstVFX"
+	burst.lifetime_sec = 0.26
 	burst.position = global_position
 
 	var scale_mult: float = 1.6 if weapon_class in [&"tank_cannon", &"asv_mortar", &"micro_missile", &"turret_ap", &"turret_aa_missile"] else 0.9
@@ -402,13 +415,6 @@ func _spawn_impact_burst(is_water: bool) -> void:
 	burst.add_child(puff)
 
 	parent_node.add_child(burst)
-	var tree: SceneTree = get_tree()
-	if tree != null:
-		var t: SceneTreeTimer = tree.create_timer(0.26, true)
-		t.timeout.connect(func() -> void:
-			if is_instance_valid(burst):
-				burst.queue_free()
-		)
 
 
 static func _get_weapon_tracer_color(w_class: StringName, tid: int) -> Color:

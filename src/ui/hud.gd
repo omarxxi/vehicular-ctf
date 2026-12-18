@@ -33,6 +33,8 @@ var _ammo_primary: int = 0
 var _ammo_primary_max: int = 0
 var _ammo_secondary: int = 0
 var _ammo_secondary_max: int = 0
+var _speed_mps: float = 0.0
+var _speed_max_mps: float = 28.0
 var _vehicle_name: String = "STANDBY"
 var _low_fuel_active: bool = false
 var _low_fuel_blink_timer: float = 0.0
@@ -67,6 +69,8 @@ var _hp_bar: ProgressBar = null
 var _hp_value_label: Label = null
 var _fuel_bar: ProgressBar = null
 var _fuel_value_label: Label = null
+var _speed_bar: ProgressBar = null
+var _speed_value_label: Label = null
 var _low_fuel_label: Label = null
 var _ammo_primary_label: Label = null
 var _ammo_secondary_label: Label = null
@@ -145,6 +149,21 @@ func update_vehicle_stats(
 		_low_fuel_active = false
 
 	_refresh_vehicle_widgets()
+
+
+static func mps_to_kmh(speed_mps: float) -> int:
+	return int(roundf(maxf(0.0, speed_mps) * 3.6))
+
+
+func update_speed(speed_mps: float, max_speed_mps: float = 28.0) -> void:
+	_speed_mps = maxf(0.0, speed_mps)
+	_speed_max_mps = maxf(1.0, max_speed_mps)
+	var kmh: int = mps_to_kmh(_speed_mps)
+	if _speed_bar != null:
+		_speed_bar.max_value = _speed_max_mps * 3.6
+		_speed_bar.value = clampf(float(kmh), 0.0, _speed_bar.max_value)
+	if _speed_value_label != null:
+		_speed_value_label.text = "SPD: %d km/h" % kmh
 
 
 ## Updates the subtle edge-of-screen directional indicator pointing toward the enemy Flag Building or exposed flag.
@@ -354,6 +373,23 @@ func _ensure_ui_built() -> void:
 	_fuel_value_label.custom_minimum_size = Vector2(64.0, 0.0)
 	_fuel_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	fuel_row.add_child(_fuel_value_label)
+
+	var speed_row := HBoxContainer.new()
+	rail_vbox.add_child(speed_row)
+	var spd_tag := Label.new()
+	spd_tag.text = "SPD"
+	spd_tag.custom_minimum_size = Vector2(36.0, 0.0)
+	speed_row.add_child(spd_tag)
+	_speed_bar = ProgressBar.new()
+	_speed_bar.show_percentage = false
+	_speed_bar.custom_minimum_size = Vector2(0.0, 14.0)
+	_speed_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	speed_row.add_child(_speed_bar)
+	_speed_value_label = Label.new()
+	_speed_value_label.custom_minimum_size = Vector2(76.0, 0.0)
+	_speed_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_speed_value_label.text = "SPD: 0 km/h"
+	speed_row.add_child(_speed_value_label)
 
 	_low_fuel_label = Label.new()
 	_low_fuel_label.text = "! LOW FUEL — RETURN TO BAY !"

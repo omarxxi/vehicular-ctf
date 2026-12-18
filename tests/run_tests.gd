@@ -15,6 +15,7 @@ const TEST_SUITES: Array[String] = [
 	"res://tests/integration/test_m264_physics_combat_ai.gd",
 	"res://tests/integration/test_m265_combat_flatplane_water.gd",
 	"res://tests/integration/test_m3_living_battlefield.gd",
+	"res://tests/integration/test_m27_maps_elevation_ai.gd",
 ]
 
 

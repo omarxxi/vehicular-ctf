@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.7] - 2026-12-18 — 3-Map Pack (36x22 & 40x26), Two-Tier Elevation, Friendly-Fire Fix, Speedometer & Aggressive AI
+
+### Fixed & Added
+- **Friendly-Fire Towers & Persistent Bullets (`src/vehicles/projectile.gd`, `src/vehicles/auto_free_vfx.gd`, `src/maps/base_turret.gd`, `src/objectives/capture_node.gd`):**
+  - Added explicit same-team vehicle AND structure friendly-fire guards (`_is_friendly_target()`) in both `Projectile.is_valid_target()` and `_handle_hit()` so allied towers can never damage their own Flag Building, Command Core, or turrets.
+  - Added unobstructed line-of-sight raycasts (`_has_clear_line_of_sight()`) to `BaseTurret` and `CaptureNode` (ignoring `RP` ramps) so turrets never shoot into their own walls.
+  - Moved `_elapsed += delta` unconditionally to the top of `Projectile._physics_process()` (hard cap `3.0s`) and replaced `SceneTreeTimer` lambdas with self-contained `AutoFreeVFX` nodes so bullets and flashes never stick on screen.
+- **Two-Tier Elevation (`HG` / `RP`) & Cross-Tier Shooting (`src/maps/map_builder.gd`, `src/vehicles/vehicle_base.gd`, `src/vehicles/projectile.gd`):**
+  - Added `high_ground` (`H`, `y = +4.0m` plateau with below-deck cliff LOS face) and wide smooth `ramp` (`R`, 20m wide, `21.8°` slope in group `elevation_ramps`) tiles; set `floor_max_angle = 42°` so Tanks and ASVs climb cleanly.
+  - Standing on `HG` grants `+20%` Fog of War `vision_radius`; cross-elevation shots auto-solve 3D vertical pitch toward target center-mass (`+0.8m` Y) and ignore `RP` ramp colliders.
+- **6 New Symmetric Maps (`data/maps/`):**
+  - Added `36×22` (compact) and `40×26` (medium) variants of **Canyon Crossing** (`desert`/`day`/`windy`), **Fortress Divide** (`desert`/`dusk`/`clear`), and **Coastal Pass** (`coastal`/`day`/`rain`) with rotational symmetry (`<= 1.0 tile` objective delta) and automatic Map Selector registration.
+- **History-Only Bridge Destruction & Mode Selector (`src/ui/map_setup_menu.gd`, `src/main.gd`):**
+  - Added Match Mode selector (`SKIRMISH / CTF`, `2P SPLIT-SCREEN`, `HISTORY (COMING SOON)` disabled) and enforced `map_builder.set_bridges_destructible(_selected_mode == MODE_HISTORY)`.
+- **Live `km/h` Dashboard Speedometer (`src/ui/hud.gd`, `src/main.gd`):**
+  - Added live `SPD: XX km/h` (`round(horiz_speed_mps * 3.6)`) readout and compact bar gauge to both 1P and 2P Split-Screen dashboards.
+- **Aggressive `BotBrain` & Cliff-Edge Ramp Routing (`src/ai/bot_brain.gd`, `src/main.gd`):**
+  - Lowered retreat thresholds to `< 20%` HP/fuel, added fair FoW last-known-contact sweep, rotated across all 4 vehicles (`tank`, `asv`, `helicopter`, `jeep`), and added `resolve_navigation_waypoint()` routing via nearest `RP` ramp when crossing elevation tiers.
+- **Headless Integration Tests (`tests/integration/test_m27_maps_elevation_ai.gd`):** Added 7 deterministic integration tests wired into `tests/run_tests.gd`.
+
 ## [0.3.0] - 2026-12-18 — Milestone 3: Living Battlefield
 
 ### Added

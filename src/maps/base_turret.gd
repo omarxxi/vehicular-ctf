@@ -138,8 +138,36 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_aim_toward_target(delta)
-	if _fire_cooldown <= 0.0:
+	if _fire_cooldown <= 0.0 and _has_clear_line_of_sight(current_target):
 		_fire_at_target(current_target)
+
+
+func _has_clear_line_of_sight(target: Object) -> bool:
+	if not (target is Node3D) or not is_inside_tree() or get_world_3d() == null:
+		return true
+	var dss: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	if dss == null:
+		return true
+	var pivot: Node3D = get_node_or_null("TurretPivot") as Node3D
+	var origin: Vector3 = pivot.global_position if pivot != null else (global_position + Vector3(0.0, 2.4, 0.0))
+	var target_pt: Vector3 = (target as Node3D).global_position + Vector3(0.0, 0.8, 0.0)
+	if origin.distance_squared_to(target_pt) < 4.0:
+		return true
+	var query := PhysicsRayQueryParameters3D.create(origin, target_pt, 1 << (DataTypes.LAYER_WALLS_STRUCTURES - 1))
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.exclude = [get_rid()]
+	var hit: Dictionary = dss.intersect_ray(query)
+	if hit.is_empty():
+		return true
+	var collider: Variant = hit.get("collider", null)
+	if collider is Node:
+		var col_node := collider as Node
+		if col_node == target or col_node.is_in_group("elevation_ramps"):
+			return true
+		# Blocked by a solid wall or allied building (e.g. own Flag Building)
+		return false
+	return true
 
 
 func _aim_toward_target(delta: float) -> void:
@@ -177,15 +205,11 @@ func _fire_at_target(target: Object) -> void:
 	var shot_damage: float = 68.0 if (use_homing_aa and turret_type == TURRET_DUAL) else damage_per_shot
 	var shot_speed: float = maxf(projectile_speed, 90.0) if use_homing_aa else projectile_speed
 
-	# Spawn a real Projectile clear of the turret's own collider when inside the scene tree
+	# Spawn a real Projectile clear of the turret's own collider, auto-solving 3D pitch across elevation tiers
 	if target is Node3D and is_inside_tree() and (target as Node3D).is_inside_tree():
 		var pivot: Node3D = get_node_or_null("TurretPivot") as Node3D
 		var muzzle_origin: Vector3 = pivot.global_position if pivot != null else (global_position + Vector3(0.0, 2.4, 0.0))
-		if not use_homing_aa:
-			muzzle_origin.y = 1.2
-		var target_pos: Vector3 = (target as Node3D).global_position + Vector3(0.0, 0.4, 0.0)
-		if not use_homing_aa:
-			target_pos.y = 1.2
+		var target_pos: Vector3 = (target as Node3D).global_position + Vector3(0.0, 0.8, 0.0)
 		var aim_dir: Vector3 = (target_pos - muzzle_origin)
 		if aim_dir.length_squared() < 0.001:
 			aim_dir = Vector3.FORWARD

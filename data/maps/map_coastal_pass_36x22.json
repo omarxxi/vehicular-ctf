@@ -1,0 +1,331 @@
+{
+  "map_id": "map_coastal_pass_36x22",
+  "display_name": "Coastal Pass (36x22)",
+  "biome": "coastal",
+  "time_of_day": "day",
+  "weather": "rain",
+  "tile_size_m": 10.0,
+  "grid_width": 36,
+  "grid_height": 22,
+  "tile_legend": {
+    ".": "ground",
+    "#": "wall_solid",
+    "D": "wall_destructible",
+    "~": "deep_water",
+    "s": "shallow_water",
+    "B": "bridge_destructible",
+    "H": "high_ground",
+    "R": "ramp",
+    "0": "base_floor_blue",
+    "1": "base_floor_red"
+  },
+  "grid": [
+    "####################################",
+    "#..................................#",
+    "#000000#......~~....~~.............#",
+    "#000000#......~~....~~.............#",
+    "#0000000......BB....~~.............#",
+    "#000000D......BB....~~.............#",
+    "#000000D......~~....~~.............#",
+    "#000000.......~~....~~.............#",
+    "#000000#...........................#",
+    "###000##..HHH.ss....ss.HHH.........#",
+    "#........RHHH.ss....ss.HHHR........#",
+    "#........RHHH.ss....ss.HHHR........#",
+    "#.........HHH.ss....ss.HHH..##111###",
+    "#...........................#111111#",
+    "#............................111111#",
+    "#.............~~....~~......D111111#",
+    "#.............~~....BB......D111111#",
+    "#.............~~....BB......1111111#",
+    "#.............~~....~~......#111111#",
+    "#.............~~....~~......#111111#",
+    "#..................................#",
+    "####################################"
+  ],
+  "team_bases": [
+    {
+      "team_id": 0,
+      "center_tile": [
+        4,
+        5
+      ],
+      "capture_pad_tile": [
+        5,
+        5
+      ],
+      "command_core_tile": [
+        2,
+        5
+      ]
+    },
+    {
+      "team_id": 1,
+      "center_tile": [
+        31,
+        16
+      ],
+      "capture_pad_tile": [
+        30,
+        16
+      ],
+      "command_core_tile": [
+        33,
+        16
+      ]
+    }
+  ],
+  "flag_vaults": [
+    {
+      "team_id": 0,
+      "tile": [
+        3,
+        3
+      ],
+      "vault_door_tile": [
+        5,
+        3
+      ],
+      "vault_door_hp": 1200
+    },
+    {
+      "team_id": 1,
+      "tile": [
+        32,
+        18
+      ],
+      "vault_door_tile": [
+        30,
+        18
+      ],
+      "vault_door_hp": 1200
+    }
+  ],
+  "spawn_bays": [
+    {
+      "team_id": 0,
+      "tile": [
+        4,
+        7
+      ],
+      "exit_facing_deg": 90.0
+    },
+    {
+      "team_id": 1,
+      "tile": [
+        31,
+        14
+      ],
+      "exit_facing_deg": 270.0
+    }
+  ],
+  "destructible_walls": [
+    {
+      "id": "wall_7_5",
+      "tile": [
+        7,
+        5
+      ],
+      "hp": 220
+    },
+    {
+      "id": "wall_7_6",
+      "tile": [
+        7,
+        6
+      ],
+      "hp": 220
+    },
+    {
+      "id": "wall_28_15",
+      "tile": [
+        28,
+        15
+      ],
+      "hp": 220
+    },
+    {
+      "id": "wall_28_16",
+      "tile": [
+        28,
+        16
+      ],
+      "hp": 220
+    }
+  ],
+  "destructible_bridges": [
+    {
+      "id": "pass_bridge_nw",
+      "tiles": [
+        [
+          14,
+          4
+        ],
+        [
+          15,
+          4
+        ],
+        [
+          14,
+          5
+        ],
+        [
+          15,
+          5
+        ]
+      ],
+      "hp": 350,
+      "repairable": false
+    },
+    {
+      "id": "pass_bridge_se",
+      "tiles": [
+        [
+          21,
+          17
+        ],
+        [
+          20,
+          17
+        ],
+        [
+          21,
+          16
+        ],
+        [
+          20,
+          16
+        ]
+      ],
+      "hp": 350,
+      "repairable": false
+    }
+  ],
+  "turrets": [
+    {
+      "id": "blue_turret_mg",
+      "team_id": 0,
+      "tile": [
+        6,
+        4
+      ],
+      "turret_type": "anti_ground",
+      "hp": 1000,
+      "range_m": 68.0
+    },
+    {
+      "id": "red_turret_mg",
+      "team_id": 1,
+      "tile": [
+        29,
+        17
+      ],
+      "turret_type": "anti_ground",
+      "hp": 1000,
+      "range_m": 68.0
+    },
+    {
+      "id": "blue_turret_aa",
+      "team_id": 0,
+      "tile": [
+        6,
+        2
+      ],
+      "turret_type": "anti_air",
+      "hp": 1000,
+      "range_m": 74.0
+    },
+    {
+      "id": "red_turret_aa",
+      "team_id": 1,
+      "tile": [
+        29,
+        19
+      ],
+      "turret_type": "anti_air",
+      "hp": 1000,
+      "range_m": 74.0
+    },
+    {
+      "id": "blue_turret_dual",
+      "team_id": 0,
+      "tile": [
+        6,
+        8
+      ],
+      "turret_type": "dual",
+      "hp": 1000,
+      "range_m": 70.0
+    },
+    {
+      "id": "red_turret_dual",
+      "team_id": 1,
+      "tile": [
+        29,
+        13
+      ],
+      "turret_type": "dual",
+      "hp": 1000,
+      "range_m": 70.0
+    }
+  ],
+  "deep_water_channels": [
+    {
+      "id": "island_channels",
+      "nav_lanes": [
+        [
+          14,
+          3
+        ],
+        [
+          21,
+          18
+        ]
+      ],
+      "min_depth_m": 12.0
+    }
+  ],
+  "neutral_nodes": [
+    {
+      "id": "radar_center",
+      "node_type": "radar",
+      "display_name": "CENTRAL RADAR",
+      "tile": [
+        17,
+        11
+      ],
+      "capture_radius_m": 9.0,
+      "capture_duration_sec": 25.0,
+      "vision_radius_m": 48.0,
+      "fire_range_m": 0.0
+    },
+    {
+      "id": "tower_north",
+      "node_type": "firing_tower",
+      "display_name": "NORTH TOWER",
+      "tile": [
+        25,
+        5
+      ],
+      "capture_radius_m": 9.0,
+      "capture_duration_sec": 25.0,
+      "vision_radius_m": 30.0,
+      "fire_range_m": 60.0,
+      "hp": 800
+    },
+    {
+      "id": "tower_south",
+      "node_type": "firing_tower",
+      "display_name": "SOUTH TOWER",
+      "tile": [
+        10,
+        16
+      ],
+      "capture_radius_m": 9.0,
+      "capture_duration_sec": 25.0,
+      "vision_radius_m": 30.0,
+      "fire_range_m": 60.0,
+      "hp": 800
+    }
+  ]
+}

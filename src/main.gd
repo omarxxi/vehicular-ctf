@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.3.0"
+const APP_VERSION_TAG: String = "v0.2.7"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -35,7 +35,8 @@ var _score_limit: int = DEFAULT_SCORE_LIMIT
 var _time_limit_sec: float = DEFAULT_TIME_LIMIT_SEC
 var _allow_base_annihilation: bool = true
 var _selected_time_of_day: StringName = &""
-var _selected_weather: StringName = WeatherManager.WEATHER_CLEAR
+var _selected_weather: StringName = &""
+var _selected_mode: StringName = MapSetupMenu.MODE_SKIRMISH
 
 var _is_split_screen: bool = false
 var _match_active: bool = false
@@ -206,7 +207,8 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		_show_launch_menu()
 		return false
 	# ADR-001: Bridge destruction enabled in 1P vs CPU, disabled in 2P Split-Screen
-	map_builder.set_bridges_destructible(not _is_split_screen)
+	# History-only bridge destruction: bridges stay indestructible in Skirmish/CTF and 2P Split-Screen
+	map_builder.set_bridges_destructible(_selected_mode == MapSetupMenu.MODE_HISTORY)
 
 	# 2. Initialize MatchController and wire FlagControllers
 	match_controller = MatchController.new()
@@ -254,8 +256,9 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 	weather_manager = WeatherManager.new()
 	weather_manager.name = &"WeatherManager"
 	world_3d.add_child(weather_manager)
+	var weather_preset: StringName = _selected_weather if _selected_weather != &"" else map_builder.current_map_data.default_weather
 	weather_manager.configure(
-		_selected_weather,
+		weather_preset,
 		SettingsManager.get_quality_preset(),
 		map_builder.current_map_data.biome,
 		lighting_manager
@@ -418,6 +421,8 @@ func _setup_cpu_bot() -> void:
 	var blue_door_pos: Vector3 = _get_vault_door_position(DataTypes.TEAM_BLUE, blue_vault_pos)
 
 	bot_brain.configure_map_objectives(red_bay_pos, red_cap_pos, blue_vault_pos, blue_door_pos)
+	if map_builder != null:
+		bot_brain.set_ramp_positions(map_builder.ramp_positions)
 	bot_brain.vehicle_choice_requested.connect(_on_bot_vehicle_choice_requested)
 
 	var initial_choice: StringName = bot_brain.choose_recommended_vehicle()
@@ -773,6 +778,9 @@ func _tick_ui_and_minimap() -> void:
 				vehicle.ammo_primary_max,
 				vehicle.ammo_secondary_max
 			)
+			var horiz_speed: float = Vector2(vehicle.velocity.x, vehicle.velocity.z).length()
+			var max_spd: float = vehicle.stats.speed if vehicle.stats != null else 28.0
+			hud.update_speed(horiz_speed, max_spd)
 			# Point directional indicator toward enemy Flag Building (if intact) or exposed enemy Flag
 			var enemy_team: int = DataTypes.TEAM_RED if team_id == DataTypes.TEAM_BLUE else DataTypes.TEAM_BLUE
 			var enemy_flag: FlagController = map_builder.flags.get(enemy_team, null) if map_builder != null else null
@@ -943,6 +951,7 @@ func _build_overlays() -> void:
 		_allow_base_annihilation = annihilate
 		_selected_time_of_day = _map_setup_menu.selected_time_of_day
 		_selected_weather = _map_setup_menu.selected_weather
+		_selected_mode = _map_setup_menu.selected_mode
 		_refresh_launch_subtitle()
 	)
 	hud_layer.add_child(_map_setup_menu)

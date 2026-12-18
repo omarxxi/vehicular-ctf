@@ -209,13 +209,13 @@ func _tick_tower_fire(delta: float) -> void:
 	if _fire_timer > 0.0:
 		return
 	var target: Node3D = _find_nearest_enemy_vehicle()
-	if target == null:
+	if target == null or not _has_clear_line_of_sight(target):
 		return
 	_fire_timer = fire_cooldown_sec
 
 	# Fire a real visible Projectile targeting both ground vehicles and airborne Helicopters
 	var muzzle_origin: Vector3 = global_position + Vector3(0.0, 6.2, 0.0)
-	var target_pos: Vector3 = target.global_position + Vector3(0.0, 0.7, 0.0)
+	var target_pos: Vector3 = target.global_position + Vector3(0.0, 0.8, 0.0)
 	var aim_dir: Vector3 = target_pos - muzzle_origin
 	if aim_dir.length_squared() < 0.001:
 		aim_dir = Vector3.FORWARD
@@ -244,6 +244,33 @@ func _tick_tower_fire(delta: float) -> void:
 	var events: Node = _get_game_events()
 	if events != null and events.has_signal(&"sfx_requested"):
 		events.emit_signal(&"sfx_requested", &"turret_fire", global_position, true)
+
+
+func _has_clear_line_of_sight(target: Node3D) -> bool:
+	if target == null or not is_inside_tree() or get_world_3d() == null:
+		return true
+	var dss: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	if dss == null:
+		return true
+	var origin: Vector3 = global_position + Vector3(0.0, 6.2, 0.0)
+	var target_pt: Vector3 = target.global_position + Vector3(0.0, 0.8, 0.0)
+	if origin.distance_squared_to(target_pt) < 4.0:
+		return true
+	var query := PhysicsRayQueryParameters3D.create(origin, target_pt, 1 << (DataTypes.LAYER_WALLS_STRUCTURES - 1))
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	var exclude: Array[RID] = []
+	var hitbox: CollisionObject3D = get_node_or_null("TowerHitbox") as CollisionObject3D
+	if hitbox != null:
+		exclude.append(hitbox.get_rid())
+	query.exclude = exclude
+	var hit: Dictionary = dss.intersect_ray(query)
+	if hit.is_empty():
+		return true
+	var col: Variant = hit.get("collider", null)
+	if col is Node and ((col as Node) == target or (col as Node).is_in_group("elevation_ramps")):
+		return true
+	return false
 
 
 func _find_nearest_enemy_vehicle() -> Node3D:
