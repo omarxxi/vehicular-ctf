@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.2.6.4"
+const APP_VERSION_TAG: String = "v0.2.6.5"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3

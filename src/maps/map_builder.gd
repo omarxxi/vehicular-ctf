@@ -199,6 +199,8 @@ func _build_tile(
 			structures[wall_id] = wall
 		"deep_water":
 			tiles_root.add_child(_create_deep_water_tile(tile, tile_size, true))
+		"shallow_water":
+			tiles_root.add_child(_create_shallow_water_tile(tile, tile_size))
 		"bridge_destructible":
 			# Place deep-water visual beneath bridge tiles with its blocker DISABLED while the bridge is intact
 			# so Tank & ASV drive smoothly across bridges; re-enabled automatically if/when the bridge is destroyed.
@@ -689,15 +691,16 @@ func _create_deep_water_tile(tile: Vector2i, tile_size: float, enable_blocker: b
 	body.collision_layer = 0
 	body.collision_mask = 0
 	if enable_blocker:
+		# Flat water-surface detection plane only (ground vehicles do NOT collide horizontally with LAYER_WATER_SURFACE;
+		# DeepWaterSinkProbe / WaterProbeRay raycast downward onto it).
 		body.set_collision_layer_value(DataTypes.LAYER_WATER_SURFACE, true)
-		body.set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
 
 	var col := CollisionShape3D.new()
 	col.name = "WaterBlockerShape"
 	var box := BoxShape3D.new()
-	box.size = Vector3(tile_size, 3.0, tile_size)
+	box.size = Vector3(tile_size, 0.4, tile_size)
 	col.shape = box
-	col.position = Vector3(0.0, 1.5, 0.0)
+	col.position = Vector3.ZERO
 	col.disabled = not enable_blocker
 	body.add_child(col)
 
@@ -713,11 +716,55 @@ func _create_deep_water_tile(tile: Vector2i, tile_size: float, enable_blocker: b
 	return body
 
 
+func _create_shallow_water_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "ShallowWater_%d_%d" % [tile.x, tile.y]
+	body.position = tile_to_world(tile, tile_size, -0.25)
+	body.collision_layer = 0
+	body.set_collision_layer_value(DataTypes.LAYER_TERRAIN_GROUND, true)
+	body.collision_mask = 0
+	body.add_to_group("shallow_water")
+
+	# Solid drivable ford floor slightly below deck level so all ground units (Jeep, Tank, ASV) cross safely
+	var col := CollisionShape3D.new()
+	col.name = "ShallowFordFloor"
+	var box := BoxShape3D.new()
+	box.size = Vector3(tile_size, 0.5, tile_size)
+	col.shape = box
+	col.position = Vector3(0.0, -0.25, 0.0)
+	body.add_child(col)
+
+	var visual_root := Node3D.new()
+	visual_root.name = "VisualRoot"
+
+	var bed := CSGBox3D.new()
+	bed.name = "ShallowBed"
+	bed.size = Vector3(tile_size, 0.4, tile_size)
+	bed.position = Vector3(0.0, -0.35, 0.0)
+	bed.use_collision = false
+	bed.material = _make_material(Color(0.38, 0.46, 0.44))
+	visual_root.add_child(bed)
+
+	var surf := CSGBox3D.new()
+	surf.name = "ShallowSurface"
+	surf.size = Vector3(tile_size, 0.14, tile_size)
+	surf.position = Vector3(0.0, 0.14, 0.0)
+	surf.use_collision = false
+	var surf_mat := StandardMaterial3D.new()
+	surf_mat.albedo_color = Color(0.24, 0.68, 0.78, 0.72)
+	surf_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	surf_mat.roughness = 0.22
+	surf.material = surf_mat
+	visual_root.add_child(surf)
+
+	body.add_child(visual_root)
+	return body
+
+
 func _enable_water_blocker(water_body: StaticBody3D) -> void:
 	if water_body == null or not is_instance_valid(water_body):
 		return
 	water_body.set_collision_layer_value(DataTypes.LAYER_WATER_SURFACE, true)
-	water_body.set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
 	var col: CollisionShape3D = water_body.get_node_or_null("WaterBlockerShape") as CollisionShape3D
 	if col != null:
 		if water_body.is_inside_tree():

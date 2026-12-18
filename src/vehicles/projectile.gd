@@ -15,8 +15,10 @@ extends Area3D
 @export var max_lifetime: float = 3.0
 @export var gravity_scale: float = 0.0
 @export var impact_sfx_key: StringName = &"impact_light"
+@export var homing_turn_rate_deg: float = 185.0
 
 var owner_node: Node = null
+var homing_target: Node3D = null
 var velocity: Vector3 = Vector3.ZERO
 var _elapsed: float = 0.0
 var _has_impacted: bool = false
@@ -47,8 +49,14 @@ func configure(params: Dictionary) -> void:
 		owner_node = raw_owner as Node
 		if owner_node_id == 0:
 			owner_node_id = owner_node.get_instance_id()
+	var raw_homing: Variant = params.get("homing_target", null)
+	if raw_homing is Node3D and is_instance_valid(raw_homing):
+		homing_target = raw_homing as Node3D
+	else:
+		homing_target = null
+	homing_turn_rate_deg = float(params.get("homing_turn_rate_deg", homing_turn_rate_deg))
 	can_clear_mines = bool(params.get("can_clear_mines", can_clear_mines))
-	max_lifetime = float(params.get("max_lifetime", max_lifetime))
+	max_lifetime = maxf(0.1, float(params.get("max_lifetime", max_lifetime)))
 	gravity_scale = float(params.get("gravity_scale", gravity_scale))
 	impact_sfx_key = StringName(str(params.get("impact_sfx_key", String(impact_sfx_key))))
 
@@ -67,17 +75,39 @@ func configure(params: Dictionary) -> void:
 func _physics_process(delta: float) -> void:
 	if _has_impacted:
 		return
+	# Hard failsafe: always increment lifetime even if unconfigured so rounds can never hover forever
 	_elapsed += delta
 	if _elapsed >= max_lifetime:
 		queue_free()
 		return
+	if not _configured:
+		return
+
+	# Optional homing steering for Tier-2 AA missiles (smoothly curves toward airborne target)
+	if homing_target != null:
+		if not is_instance_valid(homing_target) or bool(homing_target.get("is_destroyed")):
+			homing_target = null
+		else:
+			var to_target: Vector3 = (homing_target.global_position + Vector3(0.0, 0.4, 0.0)) - global_position
+			if to_target.length_squared() > 0.001 and velocity.length_squared() > 0.001:
+				var cur_dir: Vector3 = velocity.normalized()
+				var desired_dir: Vector3 = to_target.normalized()
+				var angle: float = cur_dir.angle_to(desired_dir)
+				var max_turn: float = deg_to_rad(homing_turn_rate_deg) * delta
+				if angle <= max_turn or angle < 0.0001:
+					velocity = desired_dir * speed
+				else:
+					var axis: Vector3 = cur_dir.cross(desired_dir)
+					if axis.length_squared() > 0.00001:
+						velocity = cur_dir.rotated(axis.normalized(), max_turn).normalized() * speed
+
 	if gravity_scale > 0.0:
 		velocity.y -= 9.8 * gravity_scale * delta
 	var prev_pos: Vector3 = global_position
 	var next_pos: Vector3 = prev_pos + velocity * delta
 
 	# Swept raycast step prevents high-speed rounds from tunneling through thin walls or fast vehicles
-	if _configured and is_inside_tree() and get_world_3d() != null and prev_pos.distance_squared_to(next_pos) > 0.0001:
+	if is_inside_tree() and get_world_3d() != null and prev_pos.distance_squared_to(next_pos) > 0.0001:
 		var dss: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 		if dss != null:
 			var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, collision_mask)
@@ -139,7 +169,7 @@ func _populate_tracer_visuals(visual_root: Node3D) -> void:
 	var trail_color: Color = _get_weapon_tracer_color(weapon_class, owner_team_id)
 
 	match weapon_class:
-		&"tank_cannon":
+		&"tank_cannon", &"turret_ap":
 			core_radius = 0.36
 			trail_len = 3.8
 			trail_width = 0.28
@@ -147,9 +177,9 @@ func _populate_tracer_visuals(visual_root: Node3D) -> void:
 			core_radius = 0.44
 			trail_len = 4.2
 			trail_width = 0.34
-		&"micro_missile":
+		&"micro_missile", &"turret_aa_missile":
 			core_radius = 0.34
-			trail_len = 3.6
+			trail_len = 3.8
 			trail_width = 0.26
 		&"autocannon":
 			core_radius = 0.22
@@ -174,13 +204,13 @@ func _populate_tracer_visuals(visual_root: Node3D) -> void:
 	core_inst.material_override = core_mat
 	visual_root.add_child(core_inst)
 
-	# Elongated glowing tracer ribbon trailing behind the projectile (+Z in local look_at space)
+	# Elongated glowing tracer ribbon overlapping the core so it reads as one continuous round
 	var trail_inst := MeshInstance3D.new()
 	trail_inst.name = "TracerRibbon"
 	var trail_mesh := BoxMesh.new()
 	trail_mesh.size = Vector3(trail_width, trail_width, trail_len)
 	trail_inst.mesh = trail_mesh
-	trail_inst.position = Vector3(0.0, 0.0, trail_len * 0.5)
+	trail_inst.position = Vector3(0.0, 0.0, trail_len * 0.40)
 	var trail_mat := StandardMaterial3D.new()
 	trail_mat.albedo_color = Color(trail_color.r, trail_color.g, trail_color.b, 0.85)
 	trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -195,9 +225,12 @@ func _configure_collision() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	set_collision_layer_value(DataTypes.LAYER_PROJECTILES, true)
-	set_collision_mask_value(DataTypes.LAYER_TERRAIN_GROUND, true)
+	# Flat-plane projectiles ignore terrain ground / water surface so firing across bridges never clips seams.
+	# Only downward-angled air-to-ground or ballistic rounds collide with ground/water.
+	var hits_ground: bool = gravity_scale > 0.0 or (velocity.length_squared() > 0.01 and velocity.normalized().y < -0.12)
+	set_collision_mask_value(DataTypes.LAYER_TERRAIN_GROUND, hits_ground)
+	set_collision_mask_value(DataTypes.LAYER_WATER_SURFACE, hits_ground)
 	set_collision_mask_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
-	set_collision_mask_value(DataTypes.LAYER_WATER_SURFACE, true)
 	set_collision_mask_value(DataTypes.LAYER_GROUND_VEHICLES, true)
 	set_collision_mask_value(DataTypes.LAYER_AIR_VEHICLES, true)
 	set_collision_mask_value(DataTypes.LAYER_WATER_VEHICLES, true)
@@ -334,7 +367,7 @@ func _spawn_impact_burst(is_water: bool) -> void:
 	burst.name = &"ImpactBurstVFX"
 	burst.position = global_position
 
-	var scale_mult: float = 1.6 if weapon_class in [&"tank_cannon", &"asv_mortar", &"micro_missile"] else 0.9
+	var scale_mult: float = 1.6 if weapon_class in [&"tank_cannon", &"asv_mortar", &"micro_missile", &"turret_ap", &"turret_aa_missile"] else 0.9
 	var flash_col: Color = Color(0.75, 0.92, 1.0, 0.9) if is_water else Color(1.0, 0.62, 0.16, 0.92)
 	var puff_col: Color = Color(0.86, 0.95, 1.0, 0.65) if is_water else Color(0.28, 0.26, 0.24, 0.68)
 
@@ -371,7 +404,7 @@ func _spawn_impact_burst(is_water: bool) -> void:
 	parent_node.add_child(burst)
 	var tree: SceneTree = get_tree()
 	if tree != null:
-		var t: SceneTreeTimer = tree.create_timer(0.26)
+		var t: SceneTreeTimer = tree.create_timer(0.26, true)
 		t.timeout.connect(func() -> void:
 			if is_instance_valid(burst):
 				burst.queue_free()
@@ -380,12 +413,12 @@ func _spawn_impact_burst(is_water: bool) -> void:
 
 static func _get_weapon_tracer_color(w_class: StringName, tid: int) -> Color:
 	match w_class:
-		&"tank_cannon":
+		&"tank_cannon", &"turret_ap":
 			return Color(1.0, 0.72, 0.18, 1.0)
 		&"asv_mortar", &"breacher":
 			return Color(1.0, 0.36, 0.10, 1.0)
-		&"micro_missile":
-			return Color(1.0, 0.52, 0.14, 1.0)
+		&"micro_missile", &"turret_aa_missile":
+			return Color(1.0, 0.42, 0.14, 1.0)
 		_:
 			return _get_team_color(tid)
 

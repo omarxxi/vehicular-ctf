@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6.5] - 2026-12-18 — Tier-2 AP/Homing AA, Two Water Types, Flat Combat Plane & 1:1 Timer
+
+### Fixed & Improved
+- **Tier-2 Base Turrets: Armor-Piercing DPS & Homing AA (`data/turrets.json`, `src/maps/base_turret.gd`, `src/vehicles/projectile.gd`, `src/vehicles/vehicle_base.gd`):**
+  - Added dedicated `turret_ap` (`1.0x` vs `ARMOR_HEAVY`) and `turret_aa_missile` (`1.15x` vs `ARMOR_LIGHT`) weapon classes so Tier-2 `anti_ground` and `dual` towers destroy an unescorted `1000 HP` ASV in ~4.3–4.5 seconds (`~221–231` effective DPS).
+  - Added optional homing steering (`homing_target`, `homing_turn_rate_deg = 185 deg/s`) to `Projectile` so Tier-2 `anti_air` and `dual` towers launch high-speed (`90 m/s`) homing AA missiles against airborne Helicopters.
+- **No Water Barriers + Two Water Types (`src/maps/map_builder.gd`, `data/maps/map_01_coastal_bastion.json`, `src/vehicles/vehicle_base.gd`, `src/vehicles/jeep_controller.gd`):**
+  - Removed horizontal `LAYER_WATER_SURFACE` collision mask from all ground vehicles and flattened `deep_water` surface detectors (zero vertical barrier walls).
+  - Added `shallow_water` (`"s"`) drivable ford tiles (lighter blue-teal surface + solid `LAYER_TERRAIN_GROUND` floor) across the central crossing so all ground units cross safely; unsupported `deep_water` (`"~"`) now kills non-Jeep ground units instantly (triggering Skull & Laugh) while Jeep floats at `0.30x` speed with a `-2.0m` abyss catch-plane clamp.
+- **Flat Combat Plane & Reliable Bridge-to-Tower Hits (`src/vehicles/vehicle_base.gd`, `src/vehicles/projectile.gd`, `src/objectives/capture_node.gd`):**
+  - Flattened ground-vehicle projectiles to `y = 1.2m` with `velocity.y = 0.0`, ignored `LAYER_TERRAIN_GROUND` / `LAYER_WATER_SURFACE` on flat-plane shots (eliminating bridge-curb misfires), and extended Tier-1 `CaptureNode` `TowerHitbox` colliders to `y = 0.0..8.0m`.
+- **Projectile Lifecycle & Double-Shot Fixes (`src/vehicles/projectile.gd`, `src/vehicles/vehicle_base.gd`):**
+  - Enforced unconditional `max_lifetime` cleanup even for unconfigured rounds, set `process_always = true` on `MuzzleFlashVFX`/`ImpactBurstVFX` timers, overlapped `TracerRibbon` with `ProjectileCore` seamlessly, and prevented simultaneous primary+secondary fire on the same physics tick.
+- **1:1 Match Timer & Quick AI Start (`src/objectives/match_controller.gd`, `data/maps/map_01_coastal_bastion.json`, `src/ai/bot_brain.gd`):**
+  - Removed duplicate `_process(delta)` tick from `MatchController` so the match countdown runs strictly 1:1 via `main.gd._physics_process(delta)`.
+  - Cleared the blocking interior base wall tile directly in front of both teams' spawn bay exits (`[4,20]` and `[43,11]`) and tightened `BotBrain` stuck recovery to `0.85s` for immediate rollout.
+- **Headless Integration Tests (`tests/integration/test_m265_combat_flatplane_water.gd`):** Added 6 deterministic integration tests wired into `tests/run_tests.gd`.
+
 ## [0.2.6.4] - 2026-12-18 — Bridge Physics, Damage Rebalance, Tower Tiers & BotBrain FoW Fairness
 
 ### Fixed & Improved
