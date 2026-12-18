@@ -20,7 +20,9 @@ static var resolution_index: int = 1
 static var display_mode_index: int = 0
 static var vsync_enabled: bool = true
 static var quality_index: int = 1
+static var ssr_enabled: bool = false
 static var music_mode_index: int = 0
+static var on_video_quality_changed: Callable = Callable()
 static var bus_volumes_linear: Dictionary = {
 	"Master": 1.0,
 	"Music": 0.75,
@@ -34,6 +36,10 @@ static func get_music_mode() -> String:
 	return MUSIC_MODES[clampi(music_mode_index, 0, MUSIC_MODES.size() - 1)]
 
 
+static func get_quality_preset() -> String:
+	return QUALITY_PRESETS[clampi(quality_index, 0, QUALITY_PRESETS.size() - 1)]
+
+
 static func load_settings(path: String = SETTINGS_PATH) -> Error:
 	var cfg := ConfigFile.new()
 	var err := cfg.load(path)
@@ -45,6 +51,7 @@ static func load_settings(path: String = SETTINGS_PATH) -> Error:
 	display_mode_index = clampi(int(cfg.get_value("video", "display_mode_index", 0)), 0, DISPLAY_MODES.size() - 1)
 	vsync_enabled = bool(cfg.get_value("video", "vsync_enabled", true))
 	quality_index = clampi(int(cfg.get_value("video", "quality_index", 1)), 0, QUALITY_PRESETS.size() - 1)
+	ssr_enabled = bool(cfg.get_value("video", "ssr_enabled", false))
 	music_mode_index = clampi(int(cfg.get_value("sound", "music_mode_index", 0)), 0, MUSIC_MODES.size() - 1)
 
 	for bus_name: String in AUDIO_BUSES:
@@ -60,12 +67,18 @@ static func save_settings(path: String = SETTINGS_PATH) -> Error:
 	cfg.set_value("video", "display_mode_index", display_mode_index)
 	cfg.set_value("video", "vsync_enabled", vsync_enabled)
 	cfg.set_value("video", "quality_index", quality_index)
+	cfg.set_value("video", "ssr_enabled", ssr_enabled)
 	cfg.set_value("sound", "music_mode_index", music_mode_index)
 
 	for bus_name: String in AUDIO_BUSES:
 		cfg.set_value("sound", bus_name, float(bus_volumes_linear.get(bus_name, 1.0)))
 
 	return cfg.save(path)
+
+
+static func notify_quality_changed() -> void:
+	if on_video_quality_changed.is_valid():
+		on_video_quality_changed.call(quality_index, ssr_enabled)
 
 
 static func apply_all() -> void:

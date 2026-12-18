@@ -26,6 +26,10 @@ const COLOR_TURRET: Color = Color(0.32, 0.32, 0.36)
 const COLOR_BAY: Color = Color(0.24, 0.72, 0.42)
 const COLOR_CAPTURE_PAD: Color = Color(0.92, 0.84, 0.26)
 
+const WATER_SHADER_PATH: String = "res://src/maps/water_surface.gdshader"
+const COLOR_BEACON_BLUE: Color = Color(0.20, 0.58, 1.0, 1.0)
+const COLOR_BEACON_RED: Color = Color(0.98, 0.22, 0.20, 1.0)
+
 var map_root: Node3D = null
 var current_map_data: DataTypes.MapData = null
 var flags: Dictionary = {}
@@ -34,6 +38,12 @@ var turrets: Array[BaseTurret] = []
 var resupply_bays: Array[ResupplyBay] = []
 var capture_pads: Dictionary = {}
 var capture_nodes: Array[CaptureNode] = []
+var base_lights: Array = []
+var beacon_lights: Array = []
+var water_materials: Array = []
+var _shared_water_material: ShaderMaterial = null
+var _flag_beacon_materials: Array = []
+var _beacon_pulse_time: float = 0.0
 
 
 func build_map(map_id: StringName) -> Node3D:
@@ -102,6 +112,16 @@ func build_from_map_data(map_data: DataTypes.MapData) -> Node3D:
 	return map_root
 
 
+func _process(delta: float) -> void:
+	if _flag_beacon_materials.is_empty():
+		return
+	_beacon_pulse_time += delta * 3.0
+	var energy: float = 1.6 + 1.8 * (0.5 + 0.5 * sin(_beacon_pulse_time))
+	for mat_v: Variant in _flag_beacon_materials:
+		if mat_v is StandardMaterial3D:
+			(mat_v as StandardMaterial3D).emission_energy_multiplier = energy
+
+
 func clear_map() -> void:
 	if map_root != null and is_instance_valid(map_root):
 		remove_child(map_root)
@@ -114,6 +134,11 @@ func clear_map() -> void:
 	resupply_bays.clear()
 	capture_pads.clear()
 	capture_nodes.clear()
+	base_lights.clear()
+	beacon_lights.clear()
+	water_materials.clear()
+	_flag_beacon_materials.clear()
+	_shared_water_material = null
 
 
 func set_bridges_destructible(enabled: bool) -> void:
@@ -268,6 +293,7 @@ func _build_flag_vaults(
 			COLOR_VAULT_DOOR,
 			DataTypes.LAYER_WALLS_STRUCTURES
 		)
+		_attach_flag_building_beacon(door, team_id, DESTRUCTIBLE_WALL_HEIGHT * 0.5 + 0.65)
 		structures_root.add_child(door)
 		structures[door_id] = door
 
@@ -346,6 +372,9 @@ func _build_team_bases(
 		visual_root.add_child(csg)
 		pad.add_child(visual_root)
 
+		# Warm-white base interior floodlight over Capture Pad
+		_attach_base_floodlight(visual_root, Vector3(0.0, 12.0, 0.0), Color(1.0, 0.90, 0.72, 1.0), true)
+
 		pad.body_entered.connect(_on_capture_pad_body_entered.bind(team_id))
 		objectives_root.add_child(pad)
 		capture_pads[team_id] = pad
@@ -374,6 +403,10 @@ func _build_spawn_bays(objectives_root: Node3D, bays_data: Array, tile_size: flo
 		csg.material = _make_material(COLOR_BAY)
 		visual_root.add_child(csg)
 		bay.add_child(visual_root)
+
+		# Warm amber floodlight inside Home Base Vehicle Bay / Resupply Pad
+		_attach_base_floodlight(visual_root, Vector3(0.0, 11.0, 0.0), Color(1.0, 0.82, 0.56, 1.0), true)
+		_attach_base_floodlight(visual_root, Vector3(0.0, 6.5, 0.0), Color(1.0, 0.92, 0.78, 1.0), false)
 
 		objectives_root.add_child(bay)
 		resupply_bays.append(bay)
@@ -482,7 +515,7 @@ func _create_deep_water_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
 	var csg := CSGBox3D.new()
 	csg.size = Vector3(tile_size, 0.4, tile_size)
 	csg.use_collision = false
-	csg.material = _make_material(COLOR_DEEP_WATER)
+	csg.material = _get_or_create_water_material()
 	visual_root.add_child(csg)
 	body.add_child(visual_root)
 
@@ -602,3 +635,80 @@ func _build_neutral_nodes(objectives_root: Node3D, nodes_data: Array, tile_size:
 		node.configure(d)
 		objectives_root.add_child(node)
 		capture_nodes.append(node)
+		if node.beacon_light != null:
+			beacon_lights.append(node.beacon_light)
+
+
+func _get_or_create_water_material() -> Material:
+	if _shared_water_material != null:
+		return _shared_water_material
+	if ResourceLoader.exists(WATER_SHADER_PATH):
+		var shader_res: Resource = load(WATER_SHADER_PATH)
+		if shader_res is Shader:
+			_shared_water_material = ShaderMaterial.new()
+			_shared_water_material.shader = shader_res as Shader
+			water_materials.append(_shared_water_material)
+			return _shared_water_material
+	return _make_material(COLOR_DEEP_WATER)
+
+
+func _attach_flag_building_beacon(door: Node3D, team_id: int, beacon_y: float) -> void:
+	var visual_root: Node3D = door.get_node_or_null("VisualRoot") as Node3D
+	if visual_root == null:
+		return
+	var col: Color = COLOR_BEACON_BLUE if team_id == DataTypes.TEAM_BLUE else COLOR_BEACON_RED
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.6
+	_flag_beacon_materials.append(mat)
+
+	var orb := CSGSphere3D.new()
+	orb.name = "FlagBuildingLEDBeacon"
+	orb.radius = 0.65
+	orb.radial_segments = 12
+	orb.rings = 8
+	orb.use_collision = false
+	orb.position = Vector3(0.0, beacon_y, 0.0)
+	orb.material = mat
+	visual_root.add_child(orb)
+
+	var omni := OmniLight3D.new()
+	omni.name = "FlagBeaconOmniLight"
+	omni.position = Vector3(0.0, beacon_y + 0.5, 0.0)
+	omni.omni_range = 5.5
+	omni.omni_attenuation = 1.6
+	omni.light_color = col
+	omni.light_energy = 1.6
+	omni.shadow_enabled = false
+	visual_root.add_child(omni)
+	beacon_lights.append(omni)
+
+
+func _attach_base_floodlight(parent: Node3D, local_pos: Vector3, light_color: Color, as_spot: bool) -> void:
+	if as_spot:
+		var spot := SpotLight3D.new()
+		spot.name = "BaseInteriorSpotLight"
+		spot.position = local_pos
+		spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		spot.light_color = light_color
+		spot.light_energy = 1.0
+		spot.spot_range = 26.0
+		spot.spot_angle = 62.0
+		spot.spot_attenuation = 1.2
+		spot.shadow_enabled = false
+		parent.add_child(spot)
+		base_lights.append(spot)
+	else:
+		var omni := OmniLight3D.new()
+		omni.name = "BaseInteriorFillLight"
+		omni.position = local_pos
+		omni.light_color = light_color
+		omni.light_energy = 1.0
+		omni.omni_range = 18.0
+		omni.omni_attenuation = 1.4
+		omni.shadow_enabled = false
+		parent.add_child(omni)
+		base_lights.append(omni)
+

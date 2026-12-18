@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6] - 2026-12-18 — Controls, 2P Split-Screen HUD & Tactical Lighting Pass
+
+### Added
+- **1P KB/M Mouse Aim & 2P Shared Keyboard (`src/vehicles/vehicle_input.gd`, `src/vehicles/vehicle_base.gd`):**
+  - 1P KB/M raycasts the mouse cursor onto the ground/target plane so Tank turrets and Helicopter headings track the cursor smoothly (`LMB` primary, `RMB` secondary).
+  - Zero-conflict 2P shared keyboard defaults (P1: `WASD` + `Q`/`E` + `F`/`G` + `B`; P2: `Arrows` + `Num7`/`Num9` or `[`/`]` + `Enter`/`R-Shift` + `Backspace`).
+- **Tactical Lighting, LED Beacons, Animated Water & Video Quality Tiers (`src/maps/lighting_manager.gd`, `water_surface.gdshader`, `map_builder.gd`, `capture_node.gd`):**
+  - Added `time_of_day` (`day`, `dusk`, `night`) preset support in map JSON driving `WorldEnvironment`, `DirectionalLight3D`, and subtle horizon distance fog.
+  - Added warm-white/amber base interior floodlights (brightening automatically on `night`) and pulsing Red/Blue/Amber emissive LED beacons (+ short-range unshadowed `OmniLight3D`) on Flag Buildings, Radar Stations, and Firing Towers.
+  - Upgraded deep-water channels with a lightweight animated Fresnel + dual-scrolling ripple + shore foam water shader.
+  - Wired `Settings → VIDEO` Quality Tiers (`Low` / `Medium` / `High` + optional High-tier `SSR` toggle) while keeping `SDFGI`, `VoxelGI`, and volumetric fog strictly OFF.
+- **Headless Tests (`tests/unit/test_m26_controls_and_lighting.gd`):** Verified P1 (`device = 0`) vs. P2 (`device = 1`) gamepad separation, Mouse Aim & zero-conflict shared keyboard bindings, short label formatting, `time_of_day` & Video Quality tier switching, and 2P Split-Screen HUD layout.
+
+### Fixed
+- **P2 Gamepad `Joystick 0` Bug:** Locked Player 1 gamepad bindings strictly to Device `0` and Player 2 gamepad bindings strictly to Device `1`.
+- **Settings → CONTROLS UI (`src/ui/settings_menu.gd`):** Widened modal (`980x580`) with zero horizontal scrollbars, split bindings into clean `KEYBOARD / MOUSE` and `GAMEPAD` tabs with side-by-side P1/P2 columns, and formatted event names into short readable labels (`L-Stick Up`, `R-Stick Left`, `RB`, `LB`, `Mouse L`, `Space`).
+- **2P Split-Screen Missing P2 HUD (`src/main.gd`, `src/ui/hud.gd`):** Mounted both P1 (Bottom-Left) and P2 (Bottom-Right) status cards on `HUDLayer` alongside the single Top-Center score/timer bar and Bottom-Center shared Minimap so both players render identically and P2 is never hidden by the Vehicle Bay.
+
 ## [0.2.5] - 2026-12-18 — Tactical UI, 1000 HP Scale, Fog of War, Neutral Objectives & Audio Overhaul
 
 ### Added

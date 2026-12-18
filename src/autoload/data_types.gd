@@ -104,6 +104,7 @@ class VehicleData extends RefCounted:
 class MapData extends RefCounted:
 	var map_id: StringName = &""
 	var display_name: String = ""
+	var time_of_day: StringName = &"day"
 	var tile_size_m: float = 10.0
 	var grid_width: int = 0
 	var grid_height: int = 0
@@ -122,6 +123,7 @@ class MapData extends RefCounted:
 		var m := MapData.new()
 		m.map_id = StringName(str(d.get("map_id", "")))
 		m.display_name = str(d.get("display_name", ""))
+		m.time_of_day = StringName(str(d.get("time_of_day", "day")).to_lower())
 		m.tile_size_m = float(d.get("tile_size_m", 10.0))
 		m.grid_width = int(d.get("grid_width", 0))
 		m.grid_height = int(d.get("grid_height", 0))

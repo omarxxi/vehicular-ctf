@@ -1,17 +1,18 @@
 class_name SettingsMenu
 extends Control
-## Tactical Settings overlay with 4 sub-menus (CONTROLS, VIDEO, SOUND, HELP),
-## accessible from both Main Menu and Pause Menu, persisting to user://settings.cfg.
+## Wide Tactical Settings overlay (980x580, zero horizontal scroll, zero truncated labels)
+## with 4 sub-menus (CONTROLS [Keyboard | Gamepad], VIDEO [Quality + SSR], SOUND [Music Mode], HELP).
 
 signal closed
 
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 
 var _active_tab: StringName = &"CONTROLS"
+var _controls_subtab: StringName = &"KEYBOARD"
 var _content_container: VBoxContainer = null
 var _tab_buttons: Dictionary = {}
 var _listening_action: StringName = &""
-var _listening_button: Button = null
+var _listening_gamepad: bool = false
 
 
 func _ready() -> void:
@@ -27,13 +28,11 @@ func _ready() -> void:
 func open_settings(initial_tab: StringName = &"CONTROLS") -> void:
 	visible = true
 	_listening_action = &""
-	_listening_button = null
 	_show_tab(initial_tab)
 
 
 func close_settings() -> void:
 	_listening_action = &""
-	_listening_button = null
 	SettingsManager.save_settings()
 	VehicleInput.save_bindings()
 	visible = false
@@ -44,18 +43,27 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if _listening_action != &"":
-		if event is InputEventKey and (event as InputEventKey).pressed:
+		if not _listening_gamepad and event is InputEventKey and (event as InputEventKey).pressed:
 			var key_ev := event as InputEventKey
-			if key_ev.keycode != KEY_ESCAPE and key_ev.physical_keycode != KEY_ESCAPE:
-				VehicleInput.remap_action(_listening_action, key_ev, true)
+			var kc: int = key_ev.physical_keycode if key_ev.physical_keycode != 0 else key_ev.keycode
+			if kc != KEY_ESCAPE:
+				VehicleInput.remap_action(_listening_action, key_ev, true, true)
 			_listening_action = &""
-			_listening_button = null
 			_show_tab(&"CONTROLS")
 			get_viewport().set_input_as_handled()
-		elif event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
-			VehicleInput.remap_action(_listening_action, event, true)
+		elif not _listening_gamepad and event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			VehicleInput.remap_action(_listening_action, event, true, true)
 			_listening_action = &""
-			_listening_button = null
+			_show_tab(&"CONTROLS")
+			get_viewport().set_input_as_handled()
+		elif _listening_gamepad and event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
+			VehicleInput.remap_action(_listening_action, event, true, true)
+			_listening_action = &""
+			_show_tab(&"CONTROLS")
+			get_viewport().set_input_as_handled()
+		elif _listening_gamepad and event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.65:
+			VehicleInput.remap_action(_listening_action, event, true, true)
+			_listening_action = &""
 			_show_tab(&"CONTROLS")
 			get_viewport().set_input_as_handled()
 		return
@@ -69,7 +77,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _build_ui() -> void:
 	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.03, 0.04, 0.07, 0.88)
+	backdrop.color = Color(0.03, 0.04, 0.07, 0.90)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 
@@ -77,8 +85,9 @@ func _build_ui() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
+	# Widened modal (980x580) so side-by-side P1/P2 bindings never truncate or scroll horizontally
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(820.0, 540.0)
+	panel.custom_minimum_size = Vector2(980.0, 580.0)
 	center.add_child(panel)
 
 	var root_vbox := VBoxContainer.new()
@@ -97,30 +106,31 @@ func _build_ui() -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = "BACK [ESC]"
-	close_btn.custom_minimum_size = Vector2(120.0, 34.0)
+	close_btn.custom_minimum_size = Vector2(128.0, 34.0)
 	close_btn.pressed.connect(close_settings)
 	header.add_child(close_btn)
 
 	var body_hbox := HBoxContainer.new()
 	body_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_hbox.add_theme_constant_override("separation", 14)
+	body_hbox.add_theme_constant_override("separation", 16)
 	root_vbox.add_child(body_hbox)
 
 	# Left vertical stack of 4 sub-menus
 	var nav_vbox := VBoxContainer.new()
-	nav_vbox.custom_minimum_size = Vector2(180.0, 0.0)
+	nav_vbox.custom_minimum_size = Vector2(170.0, 0.0)
 	nav_vbox.add_theme_constant_override("separation", 8)
 	body_hbox.add_child(nav_vbox)
 
 	for tab_id: StringName in [&"CONTROLS", &"VIDEO", &"SOUND", &"HELP"]:
 		var btn := Button.new()
 		btn.text = str(tab_id)
-		btn.custom_minimum_size = Vector2(176.0, 42.0)
+		btn.custom_minimum_size = Vector2(166.0, 42.0)
 		btn.pressed.connect(func() -> void: _show_tab(tab_id))
 		nav_vbox.add_child(btn)
 		_tab_buttons[tab_id] = btn
 
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body_hbox.add_child(scroll)
@@ -154,48 +164,117 @@ func _show_tab(tab_id: StringName) -> void:
 
 func _build_controls_tab() -> void:
 	VehicleInput.ensure_actions_registered()
-	var info := Label.new()
-	info.text = "CLICK ANY BINDING THEN PRESS A KEY OR GAMEPAD BUTTON TO REMAP (SAVED TO USER://SETTINGS_INPUT.CFG)"
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_theme_font_size_override("font_size", 12)
-	info.add_theme_color_override("font_color", Color(0.65, 0.74, 0.82, 1.0))
-	_content_container.add_child(info)
+
+	# Clean KEYBOARD | GAMEPAD sub-tab toggle bar + Reset button
+	var top_bar := HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 10)
+	_content_container.add_child(top_bar)
+
+	var kb_btn := Button.new()
+	kb_btn.text = "KEYBOARD / MOUSE"
+	kb_btn.custom_minimum_size = Vector2(180.0, 34.0)
+	kb_btn.modulate = Color(1.0, 0.85, 0.40, 1.0) if _controls_subtab == &"KEYBOARD" else Color(0.75, 0.82, 0.90, 1.0)
+	kb_btn.pressed.connect(func() -> void:
+		_controls_subtab = &"KEYBOARD"
+		_show_tab(&"CONTROLS")
+	)
+	top_bar.add_child(kb_btn)
+
+	var pad_btn := Button.new()
+	pad_btn.text = "GAMEPAD (P1: DEV 0 / P2: DEV 1)"
+	pad_btn.custom_minimum_size = Vector2(260.0, 34.0)
+	pad_btn.modulate = Color(1.0, 0.85, 0.40, 1.0) if _controls_subtab == &"GAMEPAD" else Color(0.75, 0.82, 0.90, 1.0)
+	pad_btn.pressed.connect(func() -> void:
+		_controls_subtab = &"GAMEPAD"
+		_show_tab(&"CONTROLS")
+	)
+	top_bar.add_child(pad_btn)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_bar.add_child(spacer)
 
 	var reset_btn := Button.new()
-	reset_btn.text = "RESET CONTROLS TO DEFAULTS"
-	reset_btn.custom_minimum_size = Vector2(240.0, 32.0)
+	reset_btn.text = "RESET DEFAULTS"
+	reset_btn.custom_minimum_size = Vector2(150.0, 34.0)
 	reset_btn.pressed.connect(func() -> void:
 		VehicleInput.reset_to_defaults(true)
 		_show_tab(&"CONTROLS")
 	)
-	_content_container.add_child(reset_btn)
+	top_bar.add_child(reset_btn)
 
-	for player_idx: int in [0, 1]:
-		var header := Label.new()
-		header.text = "PLAYER %d BINDINGS" % (player_idx + 1)
-		header.add_theme_font_size_override("font_size", 14)
-		header.add_theme_color_override("font_color", Color(0.95, 0.72, 0.22, 1.0))
-		_content_container.add_child(header)
+	var is_pad_tab: bool = (_controls_subtab == &"GAMEPAD")
+	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.add_theme_color_override("font_color", Color(0.66, 0.75, 0.84, 1.0))
+	if is_pad_tab:
+		hint.text = "PLAYER 1 LOCKED TO GAMEPAD DEVICE 0  |  PLAYER 2 LOCKED TO GAMEPAD DEVICE 1  |  CLICK ANY SLOT TO REBIND"
+	else:
+		hint.text = "1P KB/M: MOUSE CURSOR AIMS TANK TURRET & HELICOPTER  |  2P SHARED KB: P1 (WASD+Q/E+F/G) vs P2 (ARROWS+NUM7/9+ENTER/R-SHIFT)"
+	_content_container.add_child(hint)
 
-		for base_action: StringName in [&"move_forward", &"move_backward", &"move_left", &"move_right", &"fire_primary", &"fire_secondary", &"bay_interact", &"vehicle_swap_next", &"camera_zoom_in", &"camera_zoom_out"]:
-			var full_action: StringName = VehicleInput.get_player_action_name(player_idx, base_action)
-			var row := HBoxContainer.new()
-			_content_container.add_child(row)
+	# Side-by-side column header: ACTION | PLAYER 1 | PLAYER 2
+	var col_hdr := HBoxContainer.new()
+	col_hdr.add_theme_constant_override("separation", 12)
+	_content_container.add_child(col_hdr)
+	for hspec: Array in [
+		["ACTION", 210.0, Color(0.95, 0.72, 0.22, 1.0)],
+		["PLAYER 1" + (" (DEV 0)" if is_pad_tab else " (KB/M)"), 240.0, Color(0.32, 0.66, 0.98, 1.0)],
+		["PLAYER 2" + (" (DEV 1)" if is_pad_tab else " (SHARED KB)"), 240.0, Color(0.95, 0.36, 0.34, 1.0)],
+	]:
+		var hl := Label.new()
+		hl.text = str(hspec[0])
+		hl.custom_minimum_size = Vector2(float(hspec[1]), 0.0)
+		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hl.add_theme_font_size_override("font_size", 13)
+		hl.add_theme_color_override("font_color", hspec[2])
+		col_hdr.add_child(hl)
 
-			var lbl := Label.new()
-			lbl.text = str(base_action).replace("_", " ").to_upper()
-			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(lbl)
+	var action_rows: Array = [
+		[&"move_forward", "MOVE FORWARD"],
+		[&"move_backward", "MOVE BACKWARD"],
+		[&"move_left", "STEER / STRAFE LEFT"],
+		[&"move_right", "STEER / STRAFE RIGHT"],
+		[&"turret_aim_left", "AIM / ROTATE LEFT"],
+		[&"turret_aim_right", "AIM / ROTATE RIGHT"],
+		[&"fire_primary", "FIRE PRIMARY"],
+		[&"fire_secondary", "FIRE SECONDARY"],
+		[&"bay_interact", "VEHICLE BAY"],
+		[&"vehicle_swap_next", "NEXT VEHICLE"],
+		[&"camera_zoom_in", "CAMERA ZOOM IN"],
+		[&"camera_zoom_out", "CAMERA ZOOM OUT"],
+	]
+	for spec_v: Variant in action_rows:
+		var spec: Array = spec_v as Array
+		var base_action: StringName = spec[0]
+		var label_text: String = str(spec[1])
 
-			var bind_btn := Button.new()
-			bind_btn.custom_minimum_size = Vector2(220.0, 30.0)
-			bind_btn.text = _format_action_events(full_action)
-			bind_btn.pressed.connect(func() -> void:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		_content_container.add_child(row)
+
+		var lbl := Label.new()
+		lbl.text = label_text
+		lbl.custom_minimum_size = Vector2(210.0, 0.0)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+
+		for pid: int in [0, 1]:
+			var full_action: StringName = VehicleInput.get_player_action_name(pid, base_action)
+			var btn := Button.new()
+			btn.custom_minimum_size = Vector2(240.0, 32.0)
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if _listening_action == full_action and _listening_gamepad == is_pad_tab:
+				btn.text = "[ PRESS INPUT... ]"
+			else:
+				btn.text = VehicleInput.format_action_category(full_action, is_pad_tab)
+			btn.pressed.connect(func() -> void:
 				_listening_action = full_action
-				_listening_button = bind_btn
-				bind_btn.text = "[ PRESS KEY / BUTTON... ]"
+				_listening_gamepad = is_pad_tab
+				_show_tab(&"CONTROLS")
 			)
-			row.add_child(bind_btn)
+			row.add_child(btn)
 
 
 func _build_video_tab() -> void:
@@ -206,7 +285,7 @@ func _build_video_tab() -> void:
 	res_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	res_row.add_child(res_lbl)
 	var res_opt := OptionButton.new()
-	res_opt.custom_minimum_size = Vector2(220.0, 34.0)
+	res_opt.custom_minimum_size = Vector2(240.0, 34.0)
 	for r: Vector2i in SettingsManager.RESOLUTIONS:
 		res_opt.add_item("%dx%d" % [r.x, r.y])
 	res_opt.selected = SettingsManager.resolution_index
@@ -224,7 +303,7 @@ func _build_video_tab() -> void:
 	mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_row.add_child(mode_lbl)
 	var mode_opt := OptionButton.new()
-	mode_opt.custom_minimum_size = Vector2(220.0, 34.0)
+	mode_opt.custom_minimum_size = Vector2(240.0, 34.0)
 	for m: String in SettingsManager.DISPLAY_MODES:
 		mode_opt.add_item(m.to_upper())
 	mode_opt.selected = SettingsManager.display_mode_index
@@ -255,19 +334,37 @@ func _build_video_tab() -> void:
 	var qual_row := HBoxContainer.new()
 	_content_container.add_child(qual_row)
 	var qual_lbl := Label.new()
-	qual_lbl.text = "QUALITY PRESET"
+	qual_lbl.text = "GRAPHICS QUALITY (SHADOWS / SSAO / BEACONS / WATER)"
 	qual_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	qual_row.add_child(qual_lbl)
 	var qual_opt := OptionButton.new()
-	qual_opt.custom_minimum_size = Vector2(220.0, 34.0)
+	qual_opt.custom_minimum_size = Vector2(240.0, 34.0)
 	for q: String in SettingsManager.QUALITY_PRESETS:
 		qual_opt.add_item(q.to_upper())
 	qual_opt.selected = SettingsManager.quality_index
 	qual_opt.item_selected.connect(func(idx: int) -> void:
 		SettingsManager.quality_index = idx
+		SettingsManager.notify_quality_changed()
 		SettingsManager.save_settings()
 	)
 	qual_row.add_child(qual_opt)
+
+	var ssr_row := HBoxContainer.new()
+	_content_container.add_child(ssr_row)
+	var ssr_lbl := Label.new()
+	ssr_lbl.text = "SCREEN-SPACE REFLECTIONS (SSR — HIGH TIER OPTIONAL)"
+	ssr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ssr_row.add_child(ssr_lbl)
+	var ssr_chk := CheckButton.new()
+	ssr_chk.button_pressed = SettingsManager.ssr_enabled
+	ssr_chk.text = "ENABLED" if SettingsManager.ssr_enabled else "DISABLED"
+	ssr_chk.toggled.connect(func(on: bool) -> void:
+		SettingsManager.ssr_enabled = on
+		ssr_chk.text = "ENABLED" if on else "DISABLED"
+		SettingsManager.notify_quality_changed()
+		SettingsManager.save_settings()
+	)
+	ssr_row.add_child(ssr_chk)
 
 
 func _build_sound_tab() -> void:
@@ -278,7 +375,7 @@ func _build_sound_tab() -> void:
 	mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_row.add_child(mode_lbl)
 	var mode_opt := OptionButton.new()
-	mode_opt.custom_minimum_size = Vector2(220.0, 34.0)
+	mode_opt.custom_minimum_size = Vector2(240.0, 34.0)
 	for m: String in SettingsManager.MUSIC_MODES:
 		mode_opt.add_item(m)
 	mode_opt.selected = SettingsManager.music_mode_index
@@ -329,23 +426,12 @@ func _build_help_tab() -> void:
 		+ "  • [2] MAIN BATTLE TANK (ALL-ROUNDER): 750 HP / 35% armor, 24m vision. Independent 360° turret cannon hitting ground & air.\n"
 		+ "  • [3] HEAVY BREACHER ASV (BREACHER): 1000 HP / 50% armor, 18m vision. 2.5x structural mortar vs Flag Buildings/walls/bridges + deploys landmines.\n"
 		+ "  • [4] ATTACK HELICOPTER (MINE CLEARER): 220 HP / 10% armor, 30m vision. ONLY unit that detects and clears landmines.\n\n"
-		+ "2. FLAG BUILDING, FOG OF WAR & 25s NEUTRAL NODES\n"
+		+ "2. CONTROLS\n"
+		+ "  • 1P KB/M: WASD move, Mouse cursor aims Tank turret & Helicopter, LMB/RMB fire.\n"
+		+ "  • 2P Shared KB: P1 (WASD + Q/E + F/G) vs P2 (Arrows + Num7/Num9 or [/] + Enter/R-Shift).\n"
+		+ "  • Gamepads: P1 locked to Device 0, P2 locked to Device 1 (Right Stick aims, RB/LB or RT/LT fire).\n\n"
+		+ "3. FLAG BUILDING, FOG OF WAR & 25s NEUTRAL NODES\n"
 		+ "  • Destroy the enemy 1200 HP Flag Building first to expose their flag for your Jeep.\n"
-		+ "  • Enemy units & mines outside friendly vision circles are hidden by Fog of War.\n"
-		+ "  • Hold CENTRAL RADAR uncontested for 25s for 48m vision; hold NORTH/SOUTH TOWERS for 25s for 30m vision + auto-fire.\n\n"
-		+ "3. BRIDGES & RESUPPLY\n"
-		+ "  • Bridges are destructible in 1P vs CPU and protected in 2P Split-Screen for fast PvP.\n"
-		+ "  • Fuel never drains while idle or on a Resupply Bay. Press [E] at base or [B] for Quick Bay."
+		+ "  • Hold CENTRAL RADAR (25s) for 48m vision; hold NORTH/SOUTH TOWERS (25s) for 30m vision + auto-fire."
 	)
 	_content_container.add_child(guide)
-
-
-func _format_action_events(action_name: StringName) -> String:
-	if not InputMap.has_action(action_name):
-		return "UNBOUND"
-	var parts: Array[String] = []
-	for ev: InputEvent in InputMap.action_get_events(action_name):
-		parts.append(ev.as_text())
-		if parts.size() >= 2:
-			break
-	return " / ".join(parts) if not parts.is_empty() else "UNBOUND"

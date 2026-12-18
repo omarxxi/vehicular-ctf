@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.2.5"
+const APP_VERSION_TAG: String = "v0.2.6"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -20,6 +20,7 @@ const ZOOM_STEP_M: float = 3.0
 @onready var hud_layer: CanvasLayer = $HUDLayer
 
 var map_builder: MapBuilder = null
+var lighting_manager: LightingManager = null
 var match_controller: MatchController = null
 var split_screen_manager: SplitScreenManager = null
 var fog_of_war: FogOfWarManager = null
@@ -71,6 +72,7 @@ var _post_match_reason_label: Label = null
 
 func _ready() -> void:
 	SettingsManager.load_settings()
+	SettingsManager.on_video_quality_changed = _on_video_quality_changed
 	VehicleInput.ensure_actions_registered()
 	if ResourceLoader.exists(TACTICAL_THEME_PATH):
 		_tactical_theme = load(TACTICAL_THEME_PATH)
@@ -88,18 +90,31 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_paused(not _is_paused)
 		get_viewport().set_input_as_handled()
 		return
-	# Quick-bay reopen key ([B]) for Player 1
+	# Quick-bay reopen keys: [B] for P1, [Backspace] for P2 (in 2P Split-Screen)
 	if not _is_paused and event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var k := event as InputEventKey
 		var kc: int = k.physical_keycode if k.physical_keycode != 0 else k.keycode
 		if kc == KEY_B:
-			var bay_ui: VehicleBayUI = _player_bays.get(0, null)
-			if bay_ui != null:
-				if bay_ui.is_bay_open():
-					bay_ui.close_bay()
-				else:
-					bay_ui.open_bay(0, DataTypes.TEAM_BLUE)
-				get_viewport().set_input_as_handled()
+			_toggle_quick_bay(0, DataTypes.TEAM_BLUE)
+			get_viewport().set_input_as_handled()
+		elif _is_split_screen and kc == KEY_BACKSPACE:
+			_toggle_quick_bay(1, DataTypes.TEAM_RED)
+			get_viewport().set_input_as_handled()
+
+
+func _toggle_quick_bay(player_id: int, team_id: int) -> void:
+	var bay_ui: VehicleBayUI = _player_bays.get(player_id, null)
+	if bay_ui == null:
+		return
+	if bay_ui.is_bay_open():
+		bay_ui.close_bay()
+	else:
+		bay_ui.open_bay(player_id, team_id)
+
+
+func _on_video_quality_changed(quality_tier: String, ssr_enabled: bool) -> void:
+	if lighting_manager != null and is_instance_valid(lighting_manager):
+		lighting_manager.apply_quality_tier(quality_tier, ssr_enabled)
 
 
 func _physics_process(delta: float) -> void:
@@ -157,7 +172,7 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		if flag != null and not flag.flag_scored.is_connected(_on_flag_scored):
 			flag.flag_scored.connect(_on_flag_scored)
 
-	# 3. Initialize FogOfWarManager
+	# 3. Initialize FogOfWarManager & LightingManager
 	fog_of_war = FogOfWarManager.new()
 	fog_of_war.name = &"FogOfWarManager"
 	world_3d.add_child(fog_of_war)
@@ -168,6 +183,23 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		float(map_builder.current_map_data.grid_height) * map_builder.current_map_data.tile_size_m
 	)
 	fog_of_war.configure(bounds, DataTypes.TEAM_BLUE, not _is_split_screen)
+
+	lighting_manager = LightingManager.new()
+	lighting_manager.name = &"LightingManager"
+	world_3d.add_child(lighting_manager)
+	var existing_sun: DirectionalLight3D = world_3d.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	lighting_manager.configure(
+		existing_sun,
+		bounds,
+		map_builder.current_map_data.time_of_day,
+		SettingsManager.get_quality_preset(),
+		SettingsManager.ssr_enabled
+	)
+	lighting_manager.register_map_lighting(
+		map_builder.base_lights,
+		map_builder.beacon_lights,
+		map_builder.water_materials
+	)
 
 	# 4. Configure SplitScreenManager (1P full 1080p+ vs 2P dual SubViewport)
 	split_screen_manager = SplitScreenManager.new()
@@ -191,23 +223,26 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 	minimap.configure_from_map_data(map_builder.current_map_data)
 
 	# 6. Build per-player MatchHUD, VehicleBayUI, and UnitLostOverlay
+	# In 2P Split-Screen, mount both P1 (Bottom-Left) and P2 (Bottom-Right) MatchHUD cards directly on
+	# hud_layer alongside Top-Center _shared_top_bar and Bottom-Center minimap so both render identically
+	# and P2 is never hidden or clipped behind a SubViewport bay.
 	var human_count: int = 2 if _is_split_screen else 1
 	for p_idx: int in range(human_count):
 		var team_id: int = DataTypes.TEAM_BLUE if p_idx == 0 else DataTypes.TEAM_RED
-		var layer: CanvasLayer = split_screen_manager.get_hud_layer(p_idx)
-		if layer == null:
-			layer = hud_layer
+		var viewport_hud_layer: CanvasLayer = split_screen_manager.get_hud_layer(p_idx)
+		if viewport_hud_layer == null:
+			viewport_hud_layer = hud_layer
+		var hud_parent: CanvasLayer = hud_layer if _is_split_screen else viewport_hud_layer
 
 		var hud := MatchHUD.new()
 		hud.name = StringName("Player%dHUD" % (p_idx + 1))
 		hud.player_id = p_idx
 		hud.team_id = team_id
-		# In 2P Split-Screen, suppress per-viewport top banners and use ONE shared top bar on HUDLayer
 		hud.show_top_scoreboard = not _is_split_screen
 		hud.show_minimap_slot = (not _is_split_screen and p_idx == 0)
 		hud.dock_left = (_is_split_screen and p_idx == 0)
 		hud.low_fuel_warning_triggered.connect(_on_low_fuel_warning)
-		layer.add_child(hud)
+		hud_parent.add_child(hud)
 		_player_huds[p_idx] = hud
 
 		if not _is_split_screen and p_idx == 0:
@@ -215,7 +250,7 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 
 		var lost_overlay := UnitLostOverlay.new()
 		lost_overlay.name = StringName("Player%dUnitLostOverlay" % (p_idx + 1))
-		layer.add_child(lost_overlay)
+		viewport_hud_layer.add_child(lost_overlay)
 		_player_lost_overlays[p_idx] = lost_overlay
 
 		var bay_ui := VehicleBayUI.new()
@@ -223,9 +258,10 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		bay_ui.player_id = p_idx
 		bay_ui.team_id = team_id
 		bay_ui.vehicle_selected.connect(_on_bay_vehicle_selected)
-		bay_ui.bay_opened.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(false))
-		bay_ui.bay_closed.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(true))
-		layer.add_child(bay_ui)
+		if not _is_split_screen:
+			bay_ui.bay_opened.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(false))
+			bay_ui.bay_closed.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(true))
+		viewport_hud_layer.add_child(bay_ui)
 		_player_bays[p_idx] = bay_ui
 		bay_ui.open_bay(p_idx, team_id)
 
@@ -347,6 +383,8 @@ func _spawn_vehicle_for_team(
 
 	if is_human and split_screen_manager != null:
 		split_screen_manager.set_player_target(player_id, vehicle, true)
+		vehicle.aim_camera = split_screen_manager.get_camera(player_id)
+		vehicle.use_mouse_aim = (not _is_split_screen and player_id == 0)
 
 	return vehicle
 
@@ -1015,6 +1053,10 @@ func _teardown_match() -> void:
 	_set_tree_paused(false)
 
 	_respawn_timers.clear()
+	for p_idx: Variant in _player_huds.keys():
+		var h: Variant = _player_huds[p_idx]
+		if h is Node and is_instance_valid(h):
+			h.queue_free()
 	_player_huds.clear()
 	_player_bays.clear()
 	_player_lost_overlays.clear()
@@ -1048,6 +1090,10 @@ func _teardown_match() -> void:
 	if fog_of_war != null and is_instance_valid(fog_of_war):
 		fog_of_war.queue_free()
 	fog_of_war = null
+
+	if lighting_manager != null and is_instance_valid(lighting_manager):
+		lighting_manager.queue_free()
+	lighting_manager = null
 
 	if match_controller != null and is_instance_valid(match_controller):
 		match_controller.queue_free()
