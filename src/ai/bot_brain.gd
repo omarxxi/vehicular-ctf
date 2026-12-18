@@ -42,10 +42,13 @@ var enemy_flag_carrier_id: int = -1
 var known_mine_positions: Array[Vector3] = []
 var destroyed_structures: Dictionary = {}
 var neutral_objectives: Array[Vector3] = []
+var ramp_positions: Array[Vector3] = []
 var owned_neutral_count: int = 0
 var needs_resupply: bool = false
 var enemy_vehicle_pos: Vector3 = Vector3.ZERO
 var has_enemy_vehicle: bool = false
+var last_known_enemy_pos: Vector3 = Vector3.ZERO
+var _last_known_enemy_timer: float = 0.0
 
 ## Stuck-state deadlock recovery state
 var _last_progress_pos: Vector3 = Vector3.INF
@@ -74,20 +77,31 @@ func configure_map_objectives(
 	evaluate_state()
 
 
-## Hysteresis-based resupply check: enters RESUPPLY when low, stays until topped up (>= 80%).
+func set_ramp_positions(ramps: Array) -> void:
+	ramp_positions.clear()
+	for r: Variant in ramps:
+		if r is Vector3:
+			ramp_positions.append(r as Vector3)
+
+
+## Aggressive hysteresis resupply check: only retreats when critically low (<20% HP/fuel or empty ammo).
 func update_resource_state(hp_ratio: float, fuel_ratio: float, ammo_ratio: float) -> void:
 	if not needs_resupply:
-		if hp_ratio < 0.28 or fuel_ratio < 0.25 or ammo_ratio <= 0.0:
+		if hp_ratio < 0.20 or fuel_ratio < 0.20 or ammo_ratio <= 0.0:
 			needs_resupply = true
 	else:
 		if hp_ratio >= 0.80 and fuel_ratio >= 0.85 and ammo_ratio >= 0.75:
 			needs_resupply = false
 
 
-## Detects zero-velocity / wall-wedged deadlocks and triggers a brief evasive unstuck turn.
+## Detects zero-velocity / wall-wedged deadlocks and decays fair FoW last-known-contact sweep timer.
 func update_navigation_tick(bot_pos: Vector3, delta: float) -> void:
 	if delta <= 0.0:
 		return
+	if not has_enemy_vehicle and _last_known_enemy_timer > 0.0:
+		_last_known_enemy_timer = maxf(0.0, _last_known_enemy_timer - delta)
+		if bot_pos.distance_to(last_known_enemy_pos) < 8.0:
+			_last_known_enemy_timer = 0.0
 	if _unstuck_timer > 0.0:
 		_unstuck_timer = maxf(0.0, _unstuck_timer - delta)
 		return
@@ -117,6 +131,9 @@ func set_tactical_context(
 ) -> void:
 	enemy_vehicle_pos = p_enemy_pos
 	has_enemy_vehicle = p_has_enemy
+	if p_has_enemy:
+		last_known_enemy_pos = p_enemy_pos
+		_last_known_enemy_timer = 5.0
 	owned_neutral_count = maxi(0, p_owned_neutral_count)
 	if p_needs_resupply is bool:
 		needs_resupply = bool(p_needs_resupply)
@@ -174,7 +191,7 @@ func get_state_name(state: State = current_state) -> StringName:
 	return &"SELECT_VEHICLE"
 
 
-const ASSAULT_ROTATION: Array[StringName] = [&"tank", &"asv", &"helicopter"]
+const ASSAULT_ROTATION: Array[StringName] = [&"tank", &"asv", &"helicopter", &"jeep"]
 var _spawn_rotation_index: int = 0
 
 
@@ -188,7 +205,7 @@ func choose_recommended_vehicle() -> StringName:
 	# Priority 3: Once enemy vault is unlocked, ONLY Jeep can carry the flag
 	if enemy_vault_unlocked or enemy_flag_state == DataTypes.FLAG_DROPPED:
 		return &"jeep"
-	# Priority 4: Rotate assault/breach deployments across Tank, ASV, and Helicopter for tactical variety
+	# Priority 4: Rotate deployments across all 4 vehicles (Tank, ASV, Helicopter, Jeep)
 	var pick: StringName = ASSAULT_ROTATION[_spawn_rotation_index % ASSAULT_ROTATION.size()]
 	_spawn_rotation_index += 1
 	return pick
@@ -222,7 +239,10 @@ func get_current_objective_position() -> Vector3:
 				return known_mine_positions[0]
 			return enemy_vault_door_pos
 		State.BREACH_DEFENSES:
-			# Capture at most 1 opening neutral beacon, then push directly onto the enemy Flag Building
+			# Fair FoW sweep toward last known enemy contact if sight just broke
+			if not has_enemy_vehicle and _last_known_enemy_timer > 0.0:
+				return last_known_enemy_pos
+			# Contest 1 opening neutral beacon, then push aggressively onto the enemy Flag Building
 			if owned_neutral_count == 0 and not neutral_objectives.is_empty():
 				return neutral_objectives[0]
 			return enemy_vault_door_pos
@@ -233,8 +253,27 @@ func get_current_objective_position() -> Vector3:
 	return home_base_pos
 
 
+## Routes ground bots via the nearest RP ramp tile when target is on a different elevation tier (> 1.5m Y delta).
+func resolve_navigation_waypoint(bot_pos: Vector3, target_pos: Vector3) -> Vector3:
+	if current_vehicle_type == &"helicopter" or ramp_positions.is_empty():
+		return target_pos
+	if absf(target_pos.y - bot_pos.y) <= 1.5:
+		return target_pos
+	var best_ramp: Vector3 = target_pos
+	var best_dist_sq: float = INF
+	for ramp_pt: Vector3 in ramp_positions:
+		var d_sq: float = Vector2(ramp_pt.x - bot_pos.x, ramp_pt.z - bot_pos.z).length_squared()
+		if d_sq < best_dist_sq:
+			best_dist_sq = d_sq
+			best_ramp = ramp_pt
+	if best_dist_sq > 36.0:
+		return best_ramp
+	return target_pos
+
+
 func compute_action(bot_pos: Vector3, bot_forward: Vector3) -> Dictionary:
-	var target_pos: Vector3 = get_current_objective_position()
+	var objective_pos: Vector3 = get_current_objective_position()
+	var target_pos: Vector3 = resolve_navigation_waypoint(bot_pos, objective_pos)
 	var to_target: Vector3 = target_pos - bot_pos
 	to_target.y = 0.0
 	var dist: float = to_target.length()

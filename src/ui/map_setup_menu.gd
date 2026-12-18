@@ -9,6 +9,9 @@ signal closed
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const CAPTURE_LIMITS: Array[int] = [1, 3, 5]
 const MATCH_TIMERS_SEC: Array[float] = [300.0, 600.0, 900.0]
+const MODE_SKIRMISH: StringName = &"skirmish"
+const MODE_SPLIT_SCREEN: StringName = &"split_screen"
+const MODE_HISTORY: StringName = &"history"
 
 var selected_map_id: StringName = &"map_01_coastal_bastion"
 var score_limit: int = 3
@@ -16,6 +19,7 @@ var time_limit_sec: float = 600.0
 var allow_base_annihilation: bool = true
 var selected_time_of_day: StringName = LightingManager.PRESET_DAY
 var selected_weather: StringName = WeatherManager.WEATHER_CLEAR
+var selected_mode: StringName = MODE_SKIRMISH
 
 var _map_ids: Array[StringName] = []
 var _map_index: int = 0
@@ -24,6 +28,7 @@ var _map_meta_label: Label = null
 var _capture_limit_btn: OptionButton = null
 var _timer_btn: OptionButton = null
 var _annihilation_chk: CheckButton = null
+var _mode_btn: OptionButton = null
 
 
 func _ready() -> void:
@@ -57,6 +62,7 @@ func refresh_maps() -> void:
 			_map_ids.append(StringName(str(id_v)))
 	if _map_ids.is_empty():
 		_map_ids.append(&"map_01_coastal_bastion")
+	_map_ids.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
 	_map_index = clampi(_map_index, 0, _map_ids.size() - 1)
 	selected_map_id = _map_ids[_map_index]
 	_refresh_map_card()
@@ -154,6 +160,22 @@ func _build_ui() -> void:
 	rules_hdr.add_theme_font_size_override("font_size", 16)
 	rules_hdr.add_theme_color_override("font_color", Color(0.95, 0.72, 0.22, 1.0))
 	rules_vbox.add_child(rules_hdr)
+
+	var mode_lbl := Label.new()
+	mode_lbl.text = "MATCH MODE"
+	rules_vbox.add_child(mode_lbl)
+	_mode_btn = OptionButton.new()
+	_mode_btn.add_item("SKIRMISH / CTF")
+	_mode_btn.add_item("2P SPLIT-SCREEN")
+	_mode_btn.add_item("HISTORY (COMING SOON)")
+	_mode_btn.set_item_disabled(2, true)
+	_mode_btn.selected = 0
+	var mode_keys: Array[StringName] = [MODE_SKIRMISH, MODE_SPLIT_SCREEN, MODE_HISTORY]
+	_mode_btn.item_selected.connect(func(idx: int) -> void:
+		if idx < 2:
+			selected_mode = mode_keys[idx]
+	)
+	rules_vbox.add_child(_mode_btn)
 
 	var cap_lbl := Label.new()
 	cap_lbl.text = "CAPTURE LIMIT"

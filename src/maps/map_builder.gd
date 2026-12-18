@@ -29,6 +29,7 @@ const COLOR_CAPTURE_PAD: Color = Color(0.92, 0.84, 0.26)
 const WATER_SHADER_PATH: String = "res://src/maps/water_surface.gdshader"
 const COLOR_BEACON_BLUE: Color = Color(0.20, 0.58, 1.0, 1.0)
 const COLOR_BEACON_RED: Color = Color(0.98, 0.22, 0.20, 1.0)
+const HIGH_GROUND_HEIGHT: float = 4.0
 
 var map_root: Node3D = null
 var current_map_data: DataTypes.MapData = null
@@ -39,6 +40,7 @@ var resupply_bays: Array[ResupplyBay] = []
 var capture_pads: Dictionary = {}
 var capture_nodes: Array[CaptureNode] = []
 var infantry_units: Array[InfantryUnit] = []
+var ramp_positions: Array[Vector3] = []
 var base_lights: Array = []
 var beacon_lights: Array = []
 var water_materials: Array = []
@@ -139,6 +141,7 @@ func clear_map() -> void:
 	capture_pads.clear()
 	capture_nodes.clear()
 	infantry_units.clear()
+	ramp_positions.clear()
 	base_lights.clear()
 	beacon_lights.clear()
 	water_materials.clear()
@@ -204,6 +207,10 @@ func _build_tile(
 			tiles_root.add_child(_create_deep_water_tile(tile, tile_size, true))
 		"shallow_water":
 			tiles_root.add_child(_create_shallow_water_tile(tile, tile_size))
+		"high_ground":
+			tiles_root.add_child(_create_high_ground_tile(tile, tile_size))
+		"ramp":
+			tiles_root.add_child(_create_ramp_tile(tile, tile_size))
 		"bridge_destructible":
 			# Place deep-water visual beneath bridge tiles with its blocker DISABLED while the bridge is intact
 			# so Tank & ASV drive smoothly across bridges; re-enabled automatically if/when the bridge is destroyed.
@@ -768,6 +775,139 @@ func _create_shallow_water_tile(tile: Vector2i, tile_size: float) -> StaticBody3
 	return body
 
 
+func _create_high_ground_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "HighGround_%d_%d" % [tile.x, tile.y]
+	body.position = tile_to_world(tile, tile_size, 0.0)
+	body.collision_layer = 0
+	body.set_collision_layer_value(DataTypes.LAYER_TERRAIN_GROUND, true)
+	body.collision_mask = 0
+	body.add_to_group("high_ground_tiles")
+
+	# Top drivable deck at y = +4.0m (HIGH_GROUND_HEIGHT)
+	var deck_col := CollisionShape3D.new()
+	deck_col.name = "PlateauDeckShape"
+	var deck_box := BoxShape3D.new()
+	deck_box.size = Vector3(tile_size, 0.6, tile_size)
+	deck_col.shape = deck_box
+	deck_col.position = Vector3(0.0, HIGH_GROUND_HEIGHT - 0.3, 0.0)
+	body.add_child(deck_col)
+
+	# Cliff face body (strictly below deck y=0..3.4m) on LAYER_WALLS_STRUCTURES so cliff edges block ground LOS from below
+	var cliff_body := StaticBody3D.new()
+	cliff_body.name = "CliffFaceCollider"
+	cliff_body.collision_layer = 0
+	cliff_body.set_collision_layer_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+	cliff_body.collision_mask = 0
+	var cliff_col := CollisionShape3D.new()
+	var cliff_box := BoxShape3D.new()
+	cliff_box.size = Vector3(tile_size * 0.96, HIGH_GROUND_HEIGHT - 0.6, tile_size * 0.96)
+	cliff_col.shape = cliff_box
+	cliff_col.position = Vector3(0.0, (HIGH_GROUND_HEIGHT - 0.6) * 0.5, 0.0)
+	cliff_body.add_child(cliff_col)
+	body.add_child(cliff_body)
+
+	var visual_root := Node3D.new()
+	visual_root.name = "VisualRoot"
+	var is_desert: bool = (current_map_data != null and current_map_data.biome == &"desert")
+	var cliff_col_rgb: Color = Color(0.52, 0.38, 0.25) if is_desert else Color(0.32, 0.36, 0.34)
+	var top_col_rgb: Color = Color(0.76, 0.62, 0.42) if is_desert else Color(0.38, 0.48, 0.38)
+
+	var cliff_mesh := CSGBox3D.new()
+	cliff_mesh.size = Vector3(tile_size, HIGH_GROUND_HEIGHT - 0.3, tile_size)
+	cliff_mesh.position = Vector3(0.0, (HIGH_GROUND_HEIGHT - 0.3) * 0.5, 0.0)
+	cliff_mesh.use_collision = false
+	cliff_mesh.material = _make_material(cliff_col_rgb)
+	visual_root.add_child(cliff_mesh)
+
+	var top_mesh := CSGBox3D.new()
+	top_mesh.size = Vector3(tile_size, 0.35, tile_size)
+	top_mesh.position = Vector3(0.0, HIGH_GROUND_HEIGHT - 0.175, 0.0)
+	top_mesh.use_collision = false
+	top_mesh.material = _make_material(top_col_rgb)
+	visual_root.add_child(top_mesh)
+
+	body.add_child(visual_root)
+	return body
+
+
+func _create_ramp_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "Ramp_%d_%d" % [tile.x, tile.y]
+	var world_base: Vector3 = tile_to_world(tile, tile_size, 0.0)
+	body.position = world_base
+	body.collision_layer = 0
+	body.set_collision_layer_value(DataTypes.LAYER_TERRAIN_GROUND, true)
+	body.collision_mask = 0
+	body.add_to_group("elevation_ramps")
+
+	# Auto-orient ramp uphill toward adjacent high_ground neighbor (N/S/E/W)
+	var uphill_dir := Vector2i(1, 0)
+	for candidate: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if _get_tile_type_at(tile + candidate) == "high_ground":
+			uphill_dir = candidate
+			break
+
+	var yaw: float = 0.0
+	if uphill_dir == Vector2i(1, 0):
+		yaw = -PI * 0.5
+	elif uphill_dir == Vector2i(-1, 0):
+		yaw = PI * 0.5
+	elif uphill_dir == Vector2i(0, 1):
+		yaw = PI
+	else:
+		yaw = 0.0
+
+	var slope_len: float = sqrt(tile_size * tile_size + HIGH_GROUND_HEIGHT * HIGH_GROUND_HEIGHT)
+	var pitch_rad: float = atan2(HIGH_GROUND_HEIGHT, tile_size)
+
+	var pivot := Node3D.new()
+	pivot.name = "RampPivot"
+	pivot.rotation.y = yaw
+	body.add_child(pivot)
+
+	var col := CollisionShape3D.new()
+	col.name = "RampSlopeShape"
+	var box := BoxShape3D.new()
+	box.size = Vector3(tile_size, 0.5, slope_len + 0.6)
+	col.shape = box
+	col.position = Vector3(0.0, HIGH_GROUND_HEIGHT * 0.5 - 0.2, 0.0)
+	col.rotation.x = pitch_rad
+	body.add_child(col)
+	col.rotation = Vector3(pitch_rad, yaw, 0.0)
+
+	var visual_root := Node3D.new()
+	visual_root.name = "VisualRoot"
+	var csg := CSGBox3D.new()
+	csg.size = Vector3(tile_size, 0.45, slope_len + 0.4)
+	csg.position = Vector3(0.0, HIGH_GROUND_HEIGHT * 0.5 - 0.18, 0.0)
+	csg.rotation = Vector3(pitch_rad, yaw, 0.0)
+	csg.use_collision = false
+	var is_desert: bool = (current_map_data != null and current_map_data.biome == &"desert")
+	csg.material = _make_material(Color(0.66, 0.54, 0.38) if is_desert else Color(0.46, 0.48, 0.50))
+	visual_root.add_child(csg)
+	body.add_child(visual_root)
+
+	ramp_positions.append(tile_to_world(tile, tile_size, HIGH_GROUND_HEIGHT * 0.5))
+	return body
+
+
+func _get_tile_type_at(tile: Vector2i) -> String:
+	if current_map_data == null:
+		return "ground"
+	if tile.y < 0 or tile.y >= current_map_data.grid.size():
+		return "wall_solid"
+	var row_str: String = str(current_map_data.grid[tile.y])
+	if tile.x < 0 or tile.x >= row_str.length():
+		return "wall_solid"
+	var code: String = row_str.substr(tile.x, 1)
+	return str(current_map_data.tile_legend.get(code, "ground"))
+
+
+func _get_tile_surface_y(tile: Vector2i) -> float:
+	return HIGH_GROUND_HEIGHT if _get_tile_type_at(tile) == "high_ground" else 0.0
+
+
 func _enable_water_blocker(water_body: StaticBody3D) -> void:
 	if water_body == null or not is_instance_valid(water_body):
 		return
@@ -920,7 +1060,7 @@ func _build_neutral_nodes(objectives_root: Node3D, nodes_data: Array, tile_size:
 		var tile: Vector2i = _parse_tile_coord(d.get("tile", [24, 16]))
 		var node := CaptureNode.new()
 		node.name = "CaptureNode_%s" % str(d.get("id", "neutral"))
-		node.position = tile_to_world(tile, tile_size, 0.0)
+		node.position = tile_to_world(tile, tile_size, _get_tile_surface_y(tile))
 		node.configure(d)
 		objectives_root.add_child(node)
 		capture_nodes.append(node)
