@@ -161,15 +161,20 @@ func _test_cpu_enemy_displaces_in_1p_vs_cpu() -> void:
 
 	if bot_v != null:
 		var start_pos: Vector3 = bot_v.global_position
-		# Step 30 physics ticks (~0.5s) on both MainMatchScene and the CPU vehicle
+		var dt: float = 1.0 / 60.0
+		# Step 30 physics ticks (~0.5s); integrate velocity via move_and_collide since synchronous _process frame 0 has 0.0 engine delta for move_and_slide
 		for _i: int in range(30):
-			main_node.call("_physics_process", 1.0 / 60.0)
-			bot_v.call("_physics_process", 1.0 / 60.0)
+			main_node.call("_physics_process", dt)
+			bot_v.call("_physics_process", dt)
+			bot_v.move_and_collide(Vector3(bot_v.velocity.x, 0.0, bot_v.velocity.z) * dt)
+		var horiz_speed: float = Vector3(bot_v.velocity.x, 0.0, bot_v.velocity.z).length()
 		var displaced_m: float = Vector3(
 			bot_v.global_position.x - start_pos.x,
 			0.0,
 			bot_v.global_position.z - start_pos.z
 		).length()
+		_assert_true(bot_v.external_move_input.length() > 0.2, "BotBrain commands active throttle/steering (len=%.2f)" % bot_v.external_move_input.length())
+		_assert_true(horiz_speed > 1.0, "Team 2 CPU vehicle accelerates under BotBrain control (speed=%.2f m/s)" % horiz_speed)
 		_assert_true(displaced_m > 0.5, "Team 2 CPU vehicle actively displaces from spawn (moved %.2fm)" % displaced_m)
 
 	main_node.call("return_to_main_menu")
