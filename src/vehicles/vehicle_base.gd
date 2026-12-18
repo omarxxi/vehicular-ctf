@@ -391,8 +391,8 @@ func _spawn_projectile(params: Dictionary) -> Projectile:
 	fire_dir = fire_dir.normalized()
 
 	var base_pos: Vector3 = weapon_hardpoint.global_position if weapon_hardpoint != null else global_position
-	# Offset cleanly ahead of the muzzle so the projectile starts outside the shooter's collision hull
-	var spawn_pos: Vector3 = base_pos + fire_dir * 1.4
+	# Offset cleanly ahead of the muzzle (>= 1.6m) so the projectile starts well outside the shooter's AABB
+	var spawn_pos: Vector3 = base_pos + fire_dir * 1.8
 
 	var merged: Dictionary = params.duplicate()
 	merged["direction"] = fire_dir

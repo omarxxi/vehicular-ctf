@@ -72,6 +72,27 @@ func _test_1_projectile_travel_and_hit_registration() -> void:
 		_assert_true(enemy_tank.hp < tank_start_hp, "Enemy Tank HP decreases on projectile hit (%.1f -> %.1f)" % [tank_start_hp, enemy_tank.hp])
 		_assert_true(is_equal_approx(tank_start_hp - enemy_tank.hp, expected_dmg), "Damage matches weapon-vs-target matrix (expected %.2f, got %.2f)" % [expected_dmg, tank_start_hp - enemy_tank.hp])
 
+	# Also fire from a friendly Tank and verify its cannon shell travels > 3.0m without self-hit
+	var blue_tank := TankController.new()
+	blue_tank.team_id = DataTypes.TEAM_BLUE
+	blue_tank.player_id = 0
+	blue_tank.is_player_controlled = false
+	blue_tank.position = Vector3(40.0, 1.0, 0.0)
+	arena.add_child(blue_tank)
+	var bt_start_hp: float = blue_tank.hp
+	var bt_fired: bool = blue_tank.try_fire_primary()
+	_assert_true(bt_fired, "Tank fires primary cannon cleanly")
+	var tank_proj: Projectile = null
+	for child: Node in arena.get_children():
+		if child is Projectile and (child as Projectile).owner_node == blue_tank:
+			tank_proj = child as Projectile
+	if tank_proj != null:
+		var tp_start: Vector3 = tank_proj.global_position
+		for _i: int in range(10):
+			tank_proj._physics_process(1.0 / 60.0)
+		var tp_dist: float = tp_start.distance_to(tank_proj.global_position)
+		_assert_true(tp_dist > 3.0 and not tank_proj._has_impacted and is_equal_approx(blue_tank.hp, bt_start_hp), "Tank cannon shell travels >3.0m (%.1fm) with zero self-hit" % tp_dist)
+
 	if arena.get_parent() != null:
 		arena.get_parent().remove_child(arena)
 	arena.free()
@@ -98,6 +119,16 @@ func _test_2_resupply_pad_refuel_and_rearm_helicopter() -> void:
 	heli.ammo_primary = 0
 	heli.ammo_secondary = 0
 
+	# Friendly Ground Tank parked on the pad with partially depleted fuel & ammo
+	var tank := TankController.new()
+	tank.team_id = DataTypes.TEAM_BLUE
+	tank.is_player_controlled = false
+	tank.position = Vector3(46.0, 1.0, 205.0)
+	arena.add_child(tank)
+	tank.fuel = tank.fuel_max * 0.45
+	tank.ammo_primary = 10
+	tank.ammo_secondary = 4
+
 	# Enemy Tank on the same Blue pad (must NOT be resupplied)
 	var enemy := TankController.new()
 	enemy.team_id = DataTypes.TEAM_RED
@@ -109,9 +140,11 @@ func _test_2_resupply_pad_refuel_and_rearm_helicopter() -> void:
 	enemy.ammo_secondary = 0
 
 	_assert_true(bay.is_vehicle_in_pad_volume(heli), "Hovering Helicopter at y=6.0m is inside ResupplyBay trigger volume (height=%.1fm)" % bay.bay_size.y)
+	_assert_true(bay.is_vehicle_in_pad_volume(tank), "Grounded Tank at y=1.0m is inside ResupplyBay trigger volume")
 
 	# Simulate occupant entry and 2.0s of resupply ticks
 	bay._on_body_entered(heli)
+	bay._on_body_entered(tank)
 	bay._on_body_entered(enemy)
 	for _i: int in range(20):
 		bay._physics_process(0.1)
@@ -119,6 +152,7 @@ func _test_2_resupply_pad_refuel_and_rearm_helicopter() -> void:
 	_assert_true(heli.fuel > heli.fuel_max * 0.90, "Friendly Helicopter fuel refills toward max (%.1f/%.1f)" % [heli.fuel, heli.fuel_max])
 	_assert_true(heli.ammo_primary > 0, "Friendly Helicopter primary ammo refills (%d/%d)" % [heli.ammo_primary, heli.ammo_primary_max])
 	_assert_true(heli.ammo_secondary > 0, "Friendly Helicopter secondary ammo refills (%d/%d)" % [heli.ammo_secondary, heli.ammo_secondary_max])
+	_assert_true(tank.fuel > tank.fuel_max * 0.85 and tank.ammo_primary > 10 and tank.ammo_secondary > 4, "Friendly Ground Tank refills fuel and both ammo pools")
 	_assert_true(is_equal_approx(enemy.fuel, enemy.fuel_max * 0.40) and enemy.ammo_primary == 0, "Enemy unit is team-gated and does NOT resupply on Blue pad")
 
 	if arena.get_parent() != null:

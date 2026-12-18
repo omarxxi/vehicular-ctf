@@ -73,7 +73,29 @@ func _physics_process(delta: float) -> void:
 		return
 	if gravity_scale > 0.0:
 		velocity.y -= 9.8 * gravity_scale * delta
-	global_position += velocity * delta
+	var prev_pos: Vector3 = global_position
+	var next_pos: Vector3 = prev_pos + velocity * delta
+
+	# Swept raycast step prevents high-speed rounds from tunneling through thin walls or fast vehicles
+	if _configured and is_inside_tree() and get_world_3d() != null and prev_pos.distance_squared_to(next_pos) > 0.0001:
+		var dss: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		if dss != null:
+			var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, collision_mask)
+			query.collide_with_areas = can_clear_mines
+			query.collide_with_bodies = true
+			var exclude_rids: Array[RID] = [get_rid()]
+			if owner_node is CollisionObject3D and is_instance_valid(owner_node):
+				exclude_rids.append((owner_node as CollisionObject3D).get_rid())
+			query.exclude = exclude_rids
+			var hit: Dictionary = dss.intersect_ray(query)
+			if not hit.is_empty():
+				var collider: Variant = hit.get("collider", null)
+				if collider is Node and is_valid_target(collider as Node):
+					global_position = hit.get("position", next_pos)
+					_handle_hit(collider as Node)
+					return
+
+	global_position = next_pos
 	_align_to_velocity()
 
 

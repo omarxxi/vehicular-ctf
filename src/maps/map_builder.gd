@@ -592,6 +592,38 @@ func _build_turrets(structures_root: Node3D, turrets_data: Array, tile_size: flo
 			barrel.material = _make_material(Color(0.18, 0.20, 0.24))
 			head.add_child(barrel)
 
+		# Compact world-space destructible HP bar above each defensive turret
+		var t_hp_bg := CSGBox3D.new()
+		t_hp_bg.name = "HPBarBG"
+		t_hp_bg.size = Vector3(3.4, 0.30, 0.30)
+		t_hp_bg.position = Vector3(0.0, 3.85, 0.0)
+		t_hp_bg.use_collision = false
+		t_hp_bg.material = _make_material(Color(0.08, 0.10, 0.14))
+		visual_root.add_child(t_hp_bg)
+
+		var t_hp_fill := CSGBox3D.new()
+		t_hp_fill.name = "HPBarFill"
+		t_hp_fill.size = Vector3(3.2, 0.34, 0.34)
+		t_hp_fill.position = Vector3(0.0, 3.85, 0.0)
+		t_hp_fill.use_collision = false
+		var t_hp_mat := StandardMaterial3D.new()
+		t_hp_mat.albedo_color = team_col
+		t_hp_mat.emission_enabled = true
+		t_hp_mat.emission = team_col
+		t_hp_mat.emission_energy_multiplier = 1.4
+		t_hp_fill.material = t_hp_mat
+		visual_root.add_child(t_hp_fill)
+
+		turret.damaged.connect(func(st: DestructibleStructure, _amt: float, rem_hp: int) -> void:
+			var max_v: int = st.hp_max if st != null else hp
+			var ratio: float = clampf(float(rem_hp) / maxf(float(max_v), 1.0), 0.0, 1.0)
+			if is_instance_valid(t_hp_fill):
+				t_hp_fill.scale = Vector3(maxf(0.02, ratio), 1.0, 1.0)
+				t_hp_fill.visible = rem_hp > 0
+			if is_instance_valid(t_hp_bg):
+				t_hp_bg.visible = rem_hp > 0
+		)
+
 		turret.add_child(visual_root)
 
 		structures_root.add_child(turret)

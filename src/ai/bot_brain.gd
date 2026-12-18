@@ -77,7 +77,7 @@ func configure_map_objectives(
 ## Hysteresis-based resupply check: enters RESUPPLY when low, stays until topped up (>= 80%).
 func update_resource_state(hp_ratio: float, fuel_ratio: float, ammo_ratio: float) -> void:
 	if not needs_resupply:
-		if hp_ratio < 0.28 or fuel_ratio < 0.22 or ammo_ratio <= 0.0:
+		if hp_ratio < 0.28 or fuel_ratio < 0.25 or ammo_ratio <= 0.0:
 			needs_resupply = true
 	else:
 		if hp_ratio >= 0.80 and fuel_ratio >= 0.85 and ammo_ratio >= 0.75:
