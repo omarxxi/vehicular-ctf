@@ -533,6 +533,20 @@
       "volume_db": -9.0,
       "max_distance": 0.0,
       "loop": true
+    },
+    "turret_lock": {
+      "path": "res://assets/audio/sfx/turret_lock.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 80.0,
+      "loop": false
+    },
+    "driver_bailout": {
+      "path": "res://assets/audio/sfx/driver_bailout.wav",
+      "bus": "SFX",
+      "volume_db": -2.0,
+      "max_distance": 50.0,
+      "loop": false
     }
   }
 }
