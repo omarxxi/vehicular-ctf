@@ -1,0 +1,111 @@
+[gd_scene load_steps=11 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_armor"]
+albedo_color = Color(0.24, 0.48, 0.82, 1)
+metallic = 0.18
+roughness = 0.72
+
+[sub_resource type="StandardMaterial3D" id="Mat_rubber"]
+albedo_color = Color(0.1, 0.11, 0.12, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="Mat_metal"]
+albedo_color = Color(0.22, 0.24, 0.27, 1)
+metallic = 0.75
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_glass"]
+transparency = 1
+albedo_color = Color(0.28, 0.46, 0.58, 0.72)
+metallic = 0.3
+roughness = 0.15
+
+[sub_resource type="StandardMaterial3D" id="Mat_headlight"]
+albedo_color = Color(1, 0.96, 0.8, 1)
+emission_enabled = true
+emission = Color(1, 0.92, 0.65, 1)
+emission_energy_multiplier = 2.5
+
+[sub_resource type="BoxMesh" id="Mesh_chassis"]
+size = Vector3(2.0, 0.65, 3.8)
+
+[sub_resource type="BoxMesh" id="Mesh_hood"]
+size = Vector3(1.85, 0.35, 1.3)
+
+[sub_resource type="BoxMesh" id="Mesh_windshield"]
+size = Vector3(1.75, 0.62, 0.12)
+
+[sub_resource type="BoxMesh" id="Mesh_rollbar"]
+size = Vector3(1.82, 0.12, 1.55)
+
+[sub_resource type="CylinderMesh" id="Mesh_wheel"]
+top_radius = 0.45
+bottom_radius = 0.45
+height = 0.34
+radial_segments = 12
+
+[sub_resource type="BoxMesh" id="Mesh_mg"]
+size = Vector3(0.16, 0.18, 1.25)
+
+[node name="JeepModel" type="Node3D"]
+
+[node name="Chassis" type="MeshInstance3D" parent="." groups=["team_armor"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+mesh = SubResource("Mesh_chassis")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="Hood" type="MeshInstance3D" parent="." groups=["team_armor"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.92, -1.15)
+mesh = SubResource("Mesh_hood")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="FactionStripe" type="MeshInstance3D" parent="." groups=["team_stripe"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.11, -1.15)
+mesh = SubResource("Mesh_hood")
+scale = Vector3(0.32, 0.12, 0.95)
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="Windshield" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.92, 0.38, 0, -0.38, 0.92, 0, 1.28, -0.45)
+mesh = SubResource("Mesh_windshield")
+surface_material_override/0 = SubResource("Mat_glass")
+
+[node name="RollCageTop" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.58, 0.45)
+mesh = SubResource("Mesh_rollbar")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="RearMG" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.52, 0.75)
+mesh = SubResource("Mesh_mg")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="HeadlightL" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.18, 0, 0, 0, 0.14, 0, 0, 0, 0.12, -0.68, 0.85, -1.86)
+mesh = SubResource("Mesh_windshield")
+surface_material_override/0 = SubResource("Mat_headlight")
+
+[node name="HeadlightR" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.18, 0, 0, 0, 0.14, 0, 0, 0, 0.12, 0.68, 0.85, -1.86)
+mesh = SubResource("Mesh_windshield")
+surface_material_override/0 = SubResource("Mat_headlight")
+
+[node name="WheelFL" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -1.12, 0.45, -1.25)
+mesh = SubResource("Mesh_wheel")
+surface_material_override/0 = SubResource("Mat_rubber")
+
+[node name="WheelFR" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 1.12, 0.45, -1.25)
+mesh = SubResource("Mesh_wheel")
+surface_material_override/0 = SubResource("Mat_rubber")
+
+[node name="WheelRL" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -1.12, 0.45, 1.25)
+mesh = SubResource("Mesh_wheel")
+surface_material_override/0 = SubResource("Mat_rubber")
+
+[node name="WheelRR" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 1.12, 0.45, 1.25)
+mesh = SubResource("Mesh_wheel")
+surface_material_override/0 = SubResource("Mat_rubber")

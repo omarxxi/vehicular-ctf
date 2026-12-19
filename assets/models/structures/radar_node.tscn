@@ -1,0 +1,53 @@
+[gd_scene load_steps=8 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_concrete"]
+albedo_color = Color(0.42, 0.45, 0.48, 1)
+roughness = 0.88
+
+[sub_resource type="StandardMaterial3D" id="Mat_metal"]
+albedo_color = Color(0.24, 0.27, 0.31, 1)
+metallic = 0.78
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_armor"]
+albedo_color = Color(0.65, 0.7, 0.76, 1)
+metallic = 0.2
+roughness = 0.6
+
+[sub_resource type="CylinderMesh" id="Mesh_pedestal"]
+top_radius = 1.9
+bottom_radius = 2.4
+height = 2.2
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="Mesh_mast"]
+top_radius = 0.35
+bottom_radius = 0.55
+height = 3.0
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="Mesh_dish"]
+top_radius = 2.2
+bottom_radius = 0.45
+height = 0.75
+radial_segments = 12
+
+[node name="RadarNodeModel" type="Node3D"]
+
+[node name="Pedestal" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+mesh = SubResource("Mesh_pedestal")
+surface_material_override/0 = SubResource("Mat_concrete")
+
+[node name="Mast" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.4, 0)
+mesh = SubResource("Mesh_mast")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="RadarDish" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.1, 0)
+
+[node name="DishBowl" type="MeshInstance3D" parent="RadarDish" groups=["team_armor"]]
+transform = Transform3D(1, 0, 0, 0, 0.72, -0.69, 0, 0.69, 0.72, 0, 0.2, 0)
+mesh = SubResource("Mesh_dish")
+surface_material_override/0 = SubResource("Mat_armor")

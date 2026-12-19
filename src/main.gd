@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.5.0"
+const APP_VERSION_TAG: String = "v0.6.0"
 const TACTICAL_THEME_PATH: String = "res://ui/themes/master_tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -296,6 +296,7 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		map_builder.beacon_lights,
 		map_builder.water_materials
 	)
+	lighting_manager.apply_biome_atmosphere(map_builder.current_map_data.biome)
 
 	weather_manager = WeatherManager.new()
 	weather_manager.name = &"WeatherManager"

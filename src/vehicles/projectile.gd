@@ -99,6 +99,8 @@ func _physics_process(delta: float) -> void:
 					var axis: Vector3 = cur_dir.cross(desired_dir)
 					if axis.length_squared() > 0.00001:
 						velocity = cur_dir.rotated(axis.normalized(), max_turn).normalized() * speed
+		if fmod(_elapsed, 0.05) < delta and get_parent() != null:
+			_spawn_missile_smoke_puff(global_position)
 
 	if gravity_scale > 0.0:
 		velocity.y -= 9.8 * gravity_scale * delta
@@ -391,6 +393,7 @@ func _spawn_impact_burst(is_water: bool) -> void:
 	ring_mesh.bottom_radius = 1.55 * scale_mult
 	ring_mesh.height = 0.14
 	ring.mesh = ring_mesh
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ring_mat := StandardMaterial3D.new()
 	ring_mat.albedo_color = flash_col
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -400,22 +403,66 @@ func _spawn_impact_burst(is_water: bool) -> void:
 	ring.material_override = ring_mat
 	burst.add_child(ring)
 
+	var core_flash := MeshInstance3D.new()
+	var core_mesh := SphereMesh.new()
+	core_mesh.radius = 0.65 * scale_mult
+	core_mesh.height = 1.30 * scale_mult
+	core_mesh.radial_segments = 8
+	core_mesh.rings = 4
+	core_flash.mesh = core_mesh
+	core_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var core_mat := StandardMaterial3D.new()
+	core_mat.albedo_color = Color(1.0, 0.94, 0.72, 0.95)
+	core_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core_mat.emission_enabled = true
+	core_mat.emission = Color(1.0, 0.85, 0.45, 1.0)
+	core_mat.emission_energy_multiplier = 4.2
+	core_flash.material_override = core_mat
+	burst.add_child(core_flash)
+
 	var puff := MeshInstance3D.new()
 	var puff_mesh := SphereMesh.new()
-	puff_mesh.radius = 0.95 * scale_mult
-	puff_mesh.height = 1.90 * scale_mult
+	puff_mesh.radius = 1.05 * scale_mult
+	puff_mesh.height = 2.10 * scale_mult
+	puff_mesh.radial_segments = 8
+	puff_mesh.rings = 4
 	puff.mesh = puff_mesh
-	puff.position = Vector3(0.0, 0.45 * scale_mult, 0.0)
+	puff.position = Vector3(0.0, 0.55 * scale_mult, 0.0)
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var puff_mat := StandardMaterial3D.new()
 	puff_mat.albedo_color = puff_col
 	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	puff_mat.emission_enabled = not is_water
 	puff_mat.emission = Color(0.95, 0.42, 0.10, 1.0)
-	puff_mat.emission_energy_multiplier = 1.2
+	puff_mat.emission_energy_multiplier = 1.0
 	puff.material_override = puff_mat
 	burst.add_child(puff)
 
 	parent_node.add_child(burst)
+
+
+func _spawn_missile_smoke_puff(world_pos: Vector3) -> void:
+	var parent_node: Node = get_parent()
+	if parent_node == null or not is_inside_tree():
+		return
+	var puff_host := AutoFreeVFX.new()
+	puff_host.lifetime_sec = 0.28
+	puff_host.position = world_pos
+	var mi := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.34
+	sph.height = 0.68
+	sph.radial_segments = 6
+	sph.rings = 3
+	mi.mesh = sph
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.76, 0.74, 0.70, 0.48)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = mat
+	puff_host.add_child(mi)
+	parent_node.add_child(puff_host)
 
 
 static func _get_weapon_tracer_color(w_class: StringName, tid: int) -> Color:

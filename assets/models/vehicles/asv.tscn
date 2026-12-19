@@ -1,0 +1,110 @@
+[gd_scene load_steps=10 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_armor"]
+albedo_color = Color(0.2, 0.4, 0.72, 1)
+metallic = 0.25
+roughness = 0.75
+
+[sub_resource type="StandardMaterial3D" id="Mat_rubber"]
+albedo_color = Color(0.09, 0.1, 0.11, 1)
+roughness = 0.94
+
+[sub_resource type="StandardMaterial3D" id="Mat_metal"]
+albedo_color = Color(0.24, 0.26, 0.3, 1)
+metallic = 0.8
+roughness = 0.36
+
+[sub_resource type="BoxMesh" id="Mesh_hull"]
+size = Vector3(3.3, 1.48, 5.2)
+
+[sub_resource type="BoxMesh" id="Mesh_plow"]
+size = Vector3(3.5, 0.95, 0.55)
+
+[sub_resource type="BoxMesh" id="Mesh_pod"]
+size = Vector3(1.65, 0.85, 1.9)
+
+[sub_resource type="CylinderMesh" id="Mesh_wheel"]
+top_radius = 0.62
+bottom_radius = 0.62
+height = 0.48
+radial_segments = 12
+
+[sub_resource type="CylinderMesh" id="Mesh_mortar"]
+top_radius = 0.22
+bottom_radius = 0.26
+height = 1.85
+radial_segments = 10
+
+[sub_resource type="CylinderMesh" id="Mesh_antenna"]
+top_radius = 0.03
+bottom_radius = 0.04
+height = 2.0
+radial_segments = 6
+
+[node name="ASVModel" type="Node3D"]
+
+[node name="Hull" type="MeshInstance3D" parent="." groups=["team_armor"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.05, 0)
+mesh = SubResource("Mesh_hull")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="FrontPlow" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.92, -0.38, 0, 0.38, 0.92, 0, 0.68, -2.75)
+mesh = SubResource("Mesh_plow")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="RearRamp" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.94, 0.34, 0, -0.34, 0.94, 0, 0.88, 2.68)
+mesh = SubResource("Mesh_plow")
+scale = Vector3(0.85, 1.1, 0.5)
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="FactionStripe" type="MeshInstance3D" parent="." groups=["team_stripe"]]
+transform = Transform3D(1.02, 0, 0, 0, 0.14, 0, 0, 0, 0.96, 0, 1.32, 0)
+mesh = SubResource("Mesh_hull")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="SiegePod" type="MeshInstance3D" parent="." groups=["team_armor"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.05, -0.2)
+mesh = SubResource("Mesh_pod")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="MortarTube" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.42, 0.91, 0, -0.91, 0.42, 0, 2.25, -1.25)
+mesh = SubResource("Mesh_mortar")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="Antenna" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.25, 2.65, 1.85)
+mesh = SubResource("Mesh_antenna")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="WheelL1" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -1.85, 0.62, -1.75)
+mesh = SubResource("Mesh_wheel")
+surface_material_override/0 = SubResource("Mat_rubber")
+
+[node name="WheelL2" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -1.85, 0.62, 0)
+mesh = SubResource("Mesh_wheel")
+surface_material_override/0 = SubResource("Mat_rubber")
+
+[node name="WheelL3" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -1.85, 0.62, 1.75)
+mesh = SubResource("Mesh_wheel")
+surface_material_override/0 = SubResource("Mat_rubber")
+
+[node name="WheelR1" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 1.85, 0.62, -1.75)
+mesh = SubResource("Mesh_wheel")
+surface_material_override/0 = SubResource("Mat_rubber")
+
+[node name="WheelR2" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 1.85, 0.62, 0)
+mesh = SubResource("Mesh_wheel")
+surface_material_override/0 = SubResource("Mat_rubber")
+
+[node name="WheelR3" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 1.85, 0.62, 1.75)
+mesh = SubResource("Mesh_wheel")
+surface_material_override/0 = SubResource("Mat_rubber")

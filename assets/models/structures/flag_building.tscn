@@ -1,0 +1,79 @@
+[gd_scene load_steps=10 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_concrete"]
+albedo_color = Color(0.42, 0.44, 0.46, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="Mat_armor"]
+albedo_color = Color(0.24, 0.46, 0.82, 1)
+metallic = 0.2
+roughness = 0.68
+
+[sub_resource type="StandardMaterial3D" id="Mat_sandbag"]
+albedo_color = Color(0.64, 0.56, 0.4, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="Mat_metal"]
+albedo_color = Color(0.22, 0.24, 0.27, 1)
+metallic = 0.78
+roughness = 0.38
+
+[sub_resource type="BoxMesh" id="Mesh_bunker"]
+size = Vector3(7.4, 4.4, 7.4)
+
+[sub_resource type="BoxMesh" id="Mesh_roof"]
+size = Vector3(6.2, 0.9, 6.2)
+
+[sub_resource type="BoxMesh" id="Mesh_door"]
+size = Vector3(3.2, 2.8, 0.45)
+
+[sub_resource type="BoxMesh" id="Mesh_sandbag"]
+size = Vector3(8.4, 0.95, 1.1)
+
+[sub_resource type="CylinderMesh" id="Mesh_dish"]
+top_radius = 1.1
+bottom_radius = 0.25
+height = 0.55
+radial_segments = 10
+
+[node name="FlagBuildingModel" type="Node3D"]
+
+[node name="BunkerCore" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+mesh = SubResource("Mesh_bunker")
+surface_material_override/0 = SubResource("Mat_concrete")
+
+[node name="RoofCap" type="MeshInstance3D" parent="." groups=["team_armor"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.75, 0)
+mesh = SubResource("Mesh_roof")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="BlastDoorF" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, -3.75)
+mesh = SubResource("Mesh_door")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="BlastDoorB" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 3.75)
+mesh = SubResource("Mesh_door")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="SandbagsL" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4.15, 0.48, 0)
+mesh = SubResource("Mesh_sandbag")
+surface_material_override/0 = SubResource("Mat_sandbag")
+
+[node name="SandbagsR" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 4.15, 0.48, 0)
+mesh = SubResource("Mesh_sandbag")
+surface_material_override/0 = SubResource("Mat_sandbag")
+
+[node name="FactionBanner" type="MeshInstance3D" parent="." groups=["team_stripe"]]
+transform = Transform3D(1.04, 0, 0, 0, 0.16, 0, 0, 0, 1.04, 0, 3.65, 0)
+mesh = SubResource("Mesh_bunker")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="RoofDish" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.85, -0.52, 0, 0.52, 0.85, 1.5, 5.75, 1.2)
+mesh = SubResource("Mesh_dish")
+surface_material_override/0 = SubResource("Mat_metal")

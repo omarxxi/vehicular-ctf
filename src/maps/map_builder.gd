@@ -27,6 +27,7 @@ const COLOR_BAY: Color = Color(0.24, 0.72, 0.42)
 const COLOR_CAPTURE_PAD: Color = Color(0.92, 0.84, 0.26)
 
 const WATER_SHADER_PATH: String = "res://src/maps/water_surface.gdshader"
+const TERRAIN_SHADER_PATH: String = "res://src/maps/terrain_detail.gdshader"
 const COLOR_BEACON_BLUE: Color = Color(0.20, 0.58, 1.0, 1.0)
 const COLOR_BEACON_RED: Color = Color(0.98, 0.22, 0.20, 1.0)
 const HIGH_GROUND_HEIGHT: float = 4.0
@@ -45,6 +46,7 @@ var base_lights: Array = []
 var beacon_lights: Array = []
 var water_materials: Array = []
 var _shared_water_material: ShaderMaterial = null
+var _terrain_material_cache: Dictionary = {}
 var _flag_beacon_materials: Array = []
 var _bridge_water_blockers: Dictionary = {}
 var _beacon_pulse_time: float = 0.0
@@ -114,6 +116,8 @@ func build_from_map_data(map_data: DataTypes.MapData) -> Node3D:
 	_build_turrets(structures_root, map_data.turrets, tile_size)
 	_build_neutral_nodes(objectives_root, map_data.neutral_nodes, tile_size)
 	_build_infantry_squads(objectives_root, map_data.infantry_squads, tile_size)
+	_attach_stylized_structure_models()
+	_build_environment_scatter(map_root, map_data, tile_size)
 
 	return map_root
 
@@ -148,6 +152,7 @@ func clear_map() -> void:
 	_flag_beacon_materials.clear()
 	_bridge_water_blockers.clear()
 	_shared_water_material = null
+	_terrain_material_cache.clear()
 
 
 func set_bridges_destructible(enabled: bool) -> void:
@@ -681,6 +686,11 @@ func _create_ground_tile(tile: Vector2i, tile_size: float, color: Color) -> Stat
 		effective_color = Color(0.70, 0.57, 0.39)
 	var size := Vector3(tile_size, GROUND_SLAB_HEIGHT, tile_size)
 	_attach_box_collider_and_visual(body, size, effective_color)
+	var vroot: Node = body.get_node_or_null("VisualRoot")
+	if vroot != null and vroot.get_child_count() > 0:
+		var csg := vroot.get_child(0) as CSGBox3D
+		if csg != null:
+			csg.material = _get_or_create_terrain_material(effective_color)
 	return body
 
 
@@ -824,7 +834,7 @@ func _create_high_ground_tile(tile: Vector2i, tile_size: float) -> StaticBody3D:
 	top_mesh.size = Vector3(tile_size, 0.35, tile_size)
 	top_mesh.position = Vector3(0.0, HIGH_GROUND_HEIGHT - 0.175, 0.0)
 	top_mesh.use_collision = false
-	top_mesh.material = _make_material(top_col_rgb)
+	top_mesh.material = _get_or_create_terrain_material(top_col_rgb)
 	visual_root.add_child(top_mesh)
 
 	body.add_child(visual_root)
@@ -1158,4 +1168,245 @@ func _attach_base_floodlight(parent: Node3D, local_pos: Vector3, light_color: Co
 		omni.shadow_enabled = false
 		parent.add_child(omni)
 		base_lights.append(omni)
+
+
+func _get_or_create_terrain_material(base_color: Color) -> Material:
+	var key: String = base_color.to_html(false)
+	if _terrain_material_cache.has(key):
+		return _terrain_material_cache[key] as Material
+	if ResourceLoader.exists(TERRAIN_SHADER_PATH):
+		var shader_res: Resource = load(TERRAIN_SHADER_PATH)
+		if shader_res is Shader:
+			var smat := ShaderMaterial.new()
+			smat.shader = shader_res as Shader
+			smat.set_shader_parameter("base_color", base_color)
+			smat.set_shader_parameter("accent_color", base_color.darkened(0.18))
+			smat.set_shader_parameter("noise_scale", 0.085)
+			smat.set_shader_parameter("detail_strength", 0.18)
+			smat.set_shader_parameter("roughness_val", 0.90)
+			_terrain_material_cache[key] = smat
+			return smat
+	var fallback := _make_material(base_color)
+	_terrain_material_cache[key] = fallback
+	return fallback
+
+
+func _attach_stylized_structure_models() -> void:
+	# 1. Flag Buildings (vault_door structures)
+	for sid: Variant in structures.keys():
+		var st_v: Variant = structures[sid]
+		if not (st_v is DestructibleStructure):
+			continue
+		var ds := st_v as DestructibleStructure
+		if ds.structure_type != &"vault_door":
+			continue
+		var vroot: Node3D = ds.get_node_or_null("VisualRoot") as Node3D
+		if vroot == null or vroot.get_node_or_null("StylizedModel") != null:
+			continue
+		var model: Node3D = VisualManifest.instantiate_visual(&"flag_building", ds.owner_team_id)
+		if model != null:
+			model.name = "StylizedModel"
+			model.position = Vector3(0.0, -2.5, 0.0)
+			vroot.add_child(model)
+			for child: Node in vroot.get_children():
+				if child is CSGBox3D and not child.name.begins_with("FlagHPBar"):
+					(child as CSGBox3D).visible = false
+
+	# 2. Tier-2 Base Turrets
+	for turret: BaseTurret in turrets:
+		if not is_instance_valid(turret):
+			continue
+		var vroot: Node3D = turret.get_node_or_null("VisualRoot") as Node3D
+		if vroot == null or vroot.get_node_or_null("StylizedModel") != null:
+			continue
+		var key: StringName = &"turret_aa" if turret.turret_type == BaseTurret.TURRET_ANTI_AIR else &"turret_ground"
+		var model: Node3D = VisualManifest.instantiate_visual(key, turret.team_id)
+		if model != null:
+			model.name = "StylizedModel"
+			vroot.add_child(model)
+			var base_box: Node = vroot.get_node_or_null("CSGBox3D")
+			if base_box is Node3D:
+				(base_box as Node3D).visible = false
+
+	# 3. Neutral Radar & Tier-1 Firing Tower CaptureNodes
+	for cnode: CaptureNode in capture_nodes:
+		if not is_instance_valid(cnode):
+			continue
+		var vroot: Node3D = cnode.get_node_or_null("VisualRoot") as Node3D
+		if vroot == null or vroot.get_node_or_null("StylizedModel") != null:
+			continue
+		var key: StringName = &"radar_node" if cnode.node_type == CaptureNode.NODE_TYPE_RADAR else &"turret_ground"
+		var model: Node3D = VisualManifest.instantiate_visual(key, cnode.owner_team_id)
+		if model != null:
+			model.name = "StylizedModel"
+			vroot.add_child(model)
+			var plain_body: Node = vroot.get_node_or_null("NodeStructure")
+			if plain_body is Node3D:
+				(plain_body as Node3D).visible = false
+
+
+func _build_environment_scatter(parent: Node3D, map_data: DataTypes.MapData, tile_size: float) -> void:
+	if parent == null or map_data == null:
+		return
+	var scatter_root := Node3D.new()
+	scatter_root.name = "EnvironmentScatter"
+	parent.add_child(scatter_root)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(abs(str(map_data.map_id).hash())) + 1337
+	var is_desert: bool = (map_data.biome == &"desert")
+
+	# Shared lightweight PBR materials (cast_shadow = OFF for 180 FPS budget)
+	var foliage_mat := StandardMaterial3D.new()
+	foliage_mat.albedo_color = Color(0.36, 0.44, 0.24) if is_desert else Color(0.14, 0.34, 0.18)
+	foliage_mat.roughness = 0.88
+
+	var trunk_mat := StandardMaterial3D.new()
+	trunk_mat.albedo_color = Color(0.32, 0.24, 0.16)
+	trunk_mat.roughness = 0.92
+
+	var rock_mat := StandardMaterial3D.new()
+	rock_mat.albedo_color = Color(0.58, 0.44, 0.30) if is_desert else Color(0.42, 0.45, 0.48)
+	rock_mat.roughness = 0.90
+
+	var sandbag_mat := StandardMaterial3D.new()
+	sandbag_mat.albedo_color = Color(0.68, 0.60, 0.44)
+	sandbag_mat.roughness = 0.92
+
+	var concrete_mat := StandardMaterial3D.new()
+	concrete_mat.albedo_color = Color(0.58, 0.60, 0.62)
+	concrete_mat.roughness = 0.86
+
+	var candidates: Array[Vector2i] = []
+	for row_idx: int in range(1, map_data.grid.size() - 1):
+		var row_str: String = str(map_data.grid[row_idx])
+		for col_idx: int in range(1, row_str.length() - 1):
+			var tile := Vector2i(col_idx, row_idx)
+			var ttype: String = _get_tile_type_at(tile)
+			if ttype != "ground" and ttype != "high_ground":
+				continue
+			# Only place decorative scatter adjacent to solid walls or map perimeter so lanes stay wide open
+			var near_edge: bool = (col_idx <= 2 or col_idx >= row_str.length() - 3 or row_idx <= 2 or row_idx >= map_data.grid.size() - 3)
+			var near_wall: bool = (
+				_get_tile_type_at(tile + Vector2i(1, 0)) == "wall_solid"
+				or _get_tile_type_at(tile + Vector2i(-1, 0)) == "wall_solid"
+				or _get_tile_type_at(tile + Vector2i(0, 1)) == "wall_solid"
+				or _get_tile_type_at(tile + Vector2i(0, -1)) == "wall_solid"
+			)
+			if near_edge or near_wall:
+				candidates.append(tile)
+
+	var max_props: int = mini(36, candidates.size())
+	if max_props <= 0:
+		return
+
+	var step: int = maxi(1, int(candidates.size() / max_props))
+	var placed: int = 0
+	for idx: int in range(0, candidates.size(), step):
+		if placed >= max_props:
+			break
+		var tile: Vector2i = candidates[idx]
+		var base_y: float = _get_tile_surface_y(tile)
+		var jitter := Vector3(rng.randf_range(-2.6, 2.6), 0.0, rng.randf_range(-2.6, 2.6))
+		var world_pos: Vector3 = tile_to_world(tile, tile_size, base_y) + jitter
+		var kind: int = rng.randi() % 4
+		var prop: Node3D = null
+		match kind:
+			0:
+				prop = _make_scatter_tree(foliage_mat, trunk_mat, is_desert)
+			1:
+				prop = _make_scatter_boulder(rock_mat, rng.randf_range(0.75, 1.35))
+			2:
+				prop = _make_scatter_sandbags(sandbag_mat)
+			_:
+				prop = _make_scatter_jersey_barrier(concrete_mat)
+		prop.position = world_pos
+		prop.rotation.y = rng.randf_range(0.0, TAU)
+		scatter_root.add_child(prop)
+		placed += 1
+
+
+func _make_scatter_tree(foliage_mat: Material, trunk_mat: Material, is_desert: bool) -> Node3D:
+	var root := Node3D.new()
+	root.name = "ScatterTree"
+	var trunk := MeshInstance3D.new()
+	var tmesh := CylinderMesh.new()
+	tmesh.top_radius = 0.14
+	tmesh.bottom_radius = 0.22
+	tmesh.height = 1.4 if not is_desert else 0.7
+	tmesh.radial_segments = 6
+	trunk.mesh = tmesh
+	trunk.material_override = trunk_mat
+	trunk.position = Vector3(0.0, tmesh.height * 0.5, 0.0)
+	trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(trunk)
+
+	var canopy := MeshInstance3D.new()
+	var cmesh := CylinderMesh.new()
+	cmesh.top_radius = 0.05 if not is_desert else 0.55
+	cmesh.bottom_radius = 1.15 if not is_desert else 0.95
+	cmesh.height = 2.6 if not is_desert else 0.95
+	cmesh.radial_segments = 7
+	canopy.mesh = cmesh
+	canopy.material_override = foliage_mat
+	canopy.position = Vector3(0.0, tmesh.height + cmesh.height * 0.42, 0.0)
+	canopy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(canopy)
+	return root
+
+
+func _make_scatter_boulder(rock_mat: Material, scale_val: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = "ScatterBoulder"
+	var mi := MeshInstance3D.new()
+	var smesh := SphereMesh.new()
+	smesh.radius = 0.75 * scale_val
+	smesh.height = 1.05 * scale_val
+	smesh.radial_segments = 7
+	smesh.rings = 4
+	mi.mesh = smesh
+	mi.material_override = rock_mat
+	mi.position = Vector3(0.0, 0.32 * scale_val, 0.0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	return root
+
+
+func _make_scatter_sandbags(sandbag_mat: Material) -> Node3D:
+	var root := Node3D.new()
+	root.name = "ScatterSandbags"
+	for row: int in range(2):
+		var mi := MeshInstance3D.new()
+		var bmesh := BoxMesh.new()
+		bmesh.size = Vector3(2.2 - float(row) * 0.35, 0.36, 0.65)
+		mi.mesh = bmesh
+		mi.material_override = sandbag_mat
+		mi.position = Vector3(0.0, 0.18 + float(row) * 0.34, 0.0)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	return root
+
+
+func _make_scatter_jersey_barrier(concrete_mat: Material) -> Node3D:
+	var root := Node3D.new()
+	root.name = "ScatterBarrier"
+	var base := MeshInstance3D.new()
+	var bmesh := BoxMesh.new()
+	bmesh.size = Vector3(2.4, 0.45, 0.75)
+	base.mesh = bmesh
+	base.material_override = concrete_mat
+	base.position = Vector3(0.0, 0.225, 0.0)
+	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(base)
+
+	var top := MeshInstance3D.new()
+	var tmesh := BoxMesh.new()
+	tmesh.size = Vector3(2.4, 0.55, 0.36)
+	top.mesh = tmesh
+	top.material_override = concrete_mat
+	top.position = Vector3(0.0, 0.68, 0.0)
+	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(top)
+	return root
+
 

@@ -1,0 +1,100 @@
+[gd_scene load_steps=11 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_armor"]
+albedo_color = Color(0.2, 0.46, 0.82, 1)
+metallic = 0.25
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="Mat_metal"]
+albedo_color = Color(0.16, 0.18, 0.21, 1)
+metallic = 0.82
+roughness = 0.34
+
+[sub_resource type="StandardMaterial3D" id="Mat_glass"]
+transparency = 1
+albedo_color = Color(0.22, 0.52, 0.68, 0.78)
+metallic = 0.45
+roughness = 0.12
+
+[sub_resource type="BoxMesh" id="Mesh_fuselage"]
+size = Vector3(1.55, 1.15, 3.6)
+
+[sub_resource type="BoxMesh" id="Mesh_canopy"]
+size = Vector3(1.38, 0.72, 1.45)
+
+[sub_resource type="BoxMesh" id="Mesh_boom"]
+size = Vector3(0.42, 0.44, 3.4)
+
+[sub_resource type="BoxMesh" id="Mesh_fin"]
+size = Vector3(0.16, 1.15, 0.65)
+
+[sub_resource type="BoxMesh" id="Mesh_skid"]
+size = Vector3(0.14, 0.14, 3.2)
+
+[sub_resource type="BoxMesh" id="Mesh_pod"]
+size = Vector3(0.55, 0.42, 1.35)
+
+[sub_resource type="BoxMesh" id="Mesh_blade"]
+size = Vector3(6.4, 0.08, 0.34)
+
+[node name="HelicopterModel" type="Node3D"]
+
+[node name="Fuselage" type="MeshInstance3D" parent="." groups=["team_armor"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, -0.2)
+mesh = SubResource("Mesh_fuselage")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="Canopy" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.94, 0.34, 0, -0.34, 0.94, 0, 0.72, -1.65)
+mesh = SubResource("Mesh_canopy")
+surface_material_override/0 = SubResource("Mat_glass")
+
+[node name="TailBoom" type="MeshInstance3D" parent="." groups=["team_armor"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 3.0)
+mesh = SubResource("Mesh_boom")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="TailFin" type="MeshInstance3D" parent="." groups=["team_stripe"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 4.45)
+mesh = SubResource("Mesh_fin")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="SkidL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.95, -0.35, -0.2)
+mesh = SubResource("Mesh_skid")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="SkidR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.95, -0.35, -0.2)
+mesh = SubResource("Mesh_skid")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="MissilePodL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.18, 0.35, -0.35)
+mesh = SubResource("Mesh_pod")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="MissilePodR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.18, 0.35, -0.35)
+mesh = SubResource("Mesh_pod")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="MainRotor" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.48, -0.15)
+
+[node name="BladeA" type="MeshInstance3D" parent="MainRotor"]
+mesh = SubResource("Mesh_blade")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="BladeB" type="MeshInstance3D" parent="MainRotor"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 0, 0)
+mesh = SubResource("Mesh_blade")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="TailRotor" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.24, 1.25, 4.5)
+
+[node name="TailBlade" type="MeshInstance3D" parent="TailRotor"]
+transform = Transform3D(0.06, 0, 0, 0, 1.2, 0, 0, 0, 0.32, 0, 0, 0)
+mesh = SubResource("Mesh_fin")
+surface_material_override/0 = SubResource("Mat_metal")
