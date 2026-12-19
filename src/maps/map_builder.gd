@@ -1203,7 +1203,7 @@ func _attach_stylized_structure_models() -> void:
 		var vroot: Node3D = ds.get_node_or_null("VisualRoot") as Node3D
 		if vroot == null or vroot.get_node_or_null("StylizedModel") != null:
 			continue
-		var model: Node3D = VisualManifest.instantiate_visual(&"flag_building", ds.owner_team_id)
+		var model: Node3D = VisualManifest.instantiate_visual(&"flag_building", ds.team_id)
 		if model != null:
 			model.name = "StylizedModel"
 			model.position = Vector3(0.0, -2.5, 0.0)
