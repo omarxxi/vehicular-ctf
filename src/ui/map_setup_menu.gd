@@ -8,7 +8,7 @@ signal closed
 
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const CAPTURE_LIMITS: Array[int] = [1, 3, 5]
-const MATCH_TIMERS_SEC: Array[float] = [300.0, 600.0, 900.0]
+const MATCH_TIMERS_SEC: Array[float] = [300.0, 600.0, 900.0, 1200.0, 1800.0, 0.0]
 const MODE_SKIRMISH: StringName = &"skirmish"
 const MODE_SPLIT_SCREEN: StringName = &"split_screen"
 const MODE_HISTORY: StringName = &"history"
@@ -30,6 +30,7 @@ var _capture_limit_btn: OptionButton = null
 var _timer_btn: OptionButton = null
 var _annihilation_chk: CheckButton = null
 var _mode_btn: OptionButton = null
+var _slide_tween: Tween = null
 
 
 func _ready() -> void:
@@ -46,9 +47,24 @@ func open_setup() -> void:
 	refresh_maps()
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	if is_inside_tree():
+		if _slide_tween != null and _slide_tween.is_valid():
+			_slide_tween.kill()
+		position.x = 240.0
+		modulate.a = 0.0
+		_slide_tween = create_tween()
+		_slide_tween.set_parallel(true)
+		_slide_tween.set_trans(Tween.TRANS_CUBIC)
+		_slide_tween.set_ease(Tween.EASE_OUT)
+		_slide_tween.tween_property(self, "position:x", 0.0, 0.22)
+		_slide_tween.tween_property(self, "modulate:a", 1.0, 0.22)
 
 
 func close_setup() -> void:
+	if _slide_tween != null and _slide_tween.is_valid():
+		_slide_tween.kill()
+	position.x = 0.0
+	modulate.a = 1.0
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	closed.emit()
@@ -195,7 +211,7 @@ func _build_ui() -> void:
 	rules_vbox.add_child(timer_lbl)
 	_timer_btn = OptionButton.new()
 	for t: float in MATCH_TIMERS_SEC:
-		_timer_btn.add_item("%d MINUTES" % int(t / 60.0))
+		_timer_btn.add_item("UNLIMITED" if t <= 0.0 else ("%d MIN" % int(t / 60.0)))
 	_timer_btn.selected = 1
 	_timer_btn.item_selected.connect(func(idx: int) -> void:
 		time_limit_sec = MATCH_TIMERS_SEC[clampi(idx, 0, MATCH_TIMERS_SEC.size() - 1)]

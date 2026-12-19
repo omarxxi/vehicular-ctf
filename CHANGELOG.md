@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-19 — MGS1-Inspired Left-Vertical Main Menu, Sliding Sub-Menus & Extended Match Timers
+
+### Added & Improved
+- **MGS1-Inspired Left-Vertical Main Menu (`src/ui/main_menu.gd`, `src/main.gd`):**
+  - Replaced the flat main menu with a clean-room tactical-espionage left-vertical menu featuring a procedural obsidian/amber/crimson radar + CRT scanlines + hairline framing brackets + scrolling telemetry backdrop (`MGSBackdropCanvas`).
+  - Added a crisp left vertical accent bar, 8 stacked uppercase menu entries (`1P VS CPU`, `2P SPLIT-SCREEN`, `MAPS / MATCH SETUP`, `BARRACKS / PROFILE`, `SOLO TRIALS`, `SETTINGS`, `HOW TO PLAY`, `QUIT`), a smooth `Tween`-gliding horizontal highlight strip with UI audio hooks, top-right Profile Rank/XP badge, and bottom-right contextual description + `v0.4.2` stamp.
+  - Full mouse hover/click, keyboard (`W`/`S`/Arrows/`Enter`), and gamepad (`D-pad`/`A`) support.
+- **Sliding Sub-Menu Transitions (`src/ui/map_setup_menu.gd`, `src/ui/barracks_menu.gd`, `src/ui/settings_menu.gd`):**
+  - Added smooth `0.22s` `TRANS_CUBIC` / `EASE_OUT` slide-in transitions on all sub-menus while guaranteeing immediate `visible = false` and `MOUSE_FILTER_IGNORE` cleanup on close/`Esc`.
+- **Extended Match Timer Options & `UNLIMITED` Mode (`src/ui/map_setup_menu.gd`, `src/objectives/match_controller.gd`, `src/ui/hud.gd`, `src/main.gd`):**
+  - Expanded Match Setup timer options to `5 MIN`, `10 MIN`, `15 MIN`, `20 MIN`, `30 MIN` (`1800s`), and **`UNLIMITED`** (`0.0` sentinel).
+  - Updated `MatchController` so `UNLIMITED` matches never trigger timeout or overtime, and updated both 1P `MatchHUD` and 2P shared top bar to render `∞ UNLIMITED`.
+- **Headless Tests (`tests/integration/test_m42_mgs_menu_and_timer.gd`):**
+  - Verified all 8 left-vertical menu entries, focus highlight & description updates, `30 MIN` and `UNLIMITED` timer options, zero timeout in `UNLIMITED` mode, and clean submenu `MOUSE_FILTER_IGNORE` cleanup.
+
 ## [0.4.1] - 2026-12-19 — Bay Fire Lockout, Pause Menu Z-Order & Two-Column Tactical Dossier Vehicle Bay
 
 ### Fixed & Improved

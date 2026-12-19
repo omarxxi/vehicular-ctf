@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.4.1"
+const APP_VERSION_TAG: String = "v0.4.2"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -882,8 +882,11 @@ func _tick_ui_and_minimap() -> void:
 		if _shared_score_label != null:
 			_shared_score_label.text = "BLUE %d  -  %d RED  (FIRST TO %d)" % [blue_score, red_score, _score_limit]
 		if _shared_timer_label != null:
-			var total: int = maxi(0, int(ceilf(time_left)))
-			_shared_timer_label.text = ("OT %02d:%02d" % [total / 60, total % 60]) if overtime else ("%02d:%02d" % [total / 60, total % 60])
+			if time_left < 0.0:
+				_shared_timer_label.text = "∞ UNLIMITED"
+			else:
+				var total: int = maxi(0, int(ceilf(time_left)))
+				_shared_timer_label.text = ("OT %02d:%02d" % [total / 60, total % 60]) if overtime else ("%02d:%02d" % [total / 60, total % 60])
 		if _shared_flag_label != null and map_builder != null:
 			var bf: FlagController = map_builder.flags.get(DataTypes.TEAM_BLUE, null)
 			var rf: FlagController = map_builder.flags.get(DataTypes.TEAM_RED, null)
@@ -1207,142 +1210,71 @@ func _build_overlays() -> void:
 
 
 func _build_tactical_main_menu() -> void:
-	var root := ColorRect.new()
-	root.name = &"LaunchOverlay"
-	root.color = Color(0.04, 0.06, 0.09, 0.96)
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if _tactical_theme != null:
-		root.theme = _tactical_theme
-
-	# Top-left utility bar (MAPS / MATCH SETUP, BARRACKS / TRIALS, HOW TO PLAY)
-	var top_left := HBoxContainer.new()
-	top_left.position = Vector2(24.0, 20.0)
-	top_left.add_theme_constant_override("separation", 10)
-	root.add_child(top_left)
-
-	var maps_btn := Button.new()
-	maps_btn.text = "MAPS / MATCH SETUP"
-	maps_btn.custom_minimum_size = Vector2(190.0, 38.0)
-	maps_btn.pressed.connect(func() -> void: _map_setup_menu.open_setup())
-	top_left.add_child(maps_btn)
-
-	var barracks_btn := Button.new()
-	barracks_btn.text = "BARRACKS / TRIALS"
-	barracks_btn.custom_minimum_size = Vector2(180.0, 38.0)
-	barracks_btn.pressed.connect(func() -> void: _barracks_menu.open_barracks(0))
-	top_left.add_child(barracks_btn)
-
-	var how_btn := Button.new()
-	how_btn.text = "HOW TO PLAY"
-	how_btn.custom_minimum_size = Vector2(140.0, 38.0)
-	how_btn.pressed.connect(func() -> void: _settings_menu.open_settings(&"HELP"))
-	top_left.add_child(how_btn)
-
-	# Top-right Profile Rank Badge
-	_profile_badge_label = Label.new()
-	_profile_badge_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_profile_badge_label.offset_left = -360.0
-	_profile_badge_label.offset_top = 24.0
-	_profile_badge_label.offset_right = -24.0
-	_profile_badge_label.offset_bottom = 54.0
-	_profile_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_profile_badge_label.add_theme_font_size_override("font_size", 13)
-	_profile_badge_label.add_theme_color_override("font_color", Color(0.96, 0.78, 0.24, 1.0))
-	root.add_child(_profile_badge_label)
-
-	# Centered title block
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(center)
-
-	var title_box := VBoxContainer.new()
-	title_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	title_box.add_theme_constant_override("separation", 10)
-	center.add_child(title_box)
-
-	var title := Label.new()
-	title.text = "VEHICULAR CTF"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 52)
-	title.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0, 1.0))
-	title_box.add_child(title)
-
-	_launch_subtitle_label = Label.new()
-	_launch_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_launch_subtitle_label.add_theme_font_size_override("font_size", 14)
-	_launch_subtitle_label.add_theme_color_override("font_color", Color(0.95, 0.72, 0.22, 1.0))
-	title_box.add_child(_launch_subtitle_label)
-
-	# Bottom horizontal action bar
-	var bottom_center := CenterContainer.new()
-	bottom_center.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom_center.offset_top = -108.0
-	bottom_center.offset_bottom = -34.0
-	root.add_child(bottom_center)
-
-	var bar := HBoxContainer.new()
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 12)
-	bottom_center.add_child(bar)
-
-	for spec_v: Variant in [
-		{"label": "1P VS CPU", "disabled": false, "cb": func() -> void: _active_trial_id = ""; _trial_forbidden_vehicle = &""; start_match(false)},
-		{"label": "2P SPLIT-SCREEN", "disabled": false, "cb": func() -> void: _active_trial_id = ""; _trial_forbidden_vehicle = &""; start_match(true)},
-		{"label": "SOLO TRIALS", "disabled": false, "cb": func() -> void: _barracks_menu.open_barracks(2)},
-		{"label": "SETTINGS", "disabled": false, "cb": func() -> void: _settings_menu.open_settings(&"CONTROLS")},
-		{"label": "QUIT", "disabled": false, "cb": func() -> void: get_tree().quit()},
-	]:
-		var spec: Dictionary = spec_v as Dictionary
-		var btn := Button.new()
-		btn.text = str(spec["label"])
-		btn.disabled = bool(spec["disabled"])
-		btn.custom_minimum_size = Vector2(185.0, 44.0)
-		var cb: Variant = spec["cb"]
-		if cb is Callable and (cb as Callable).is_valid():
-			btn.pressed.connect(cb)
-		bar.add_child(btn)
-
-	# Bottom-right version tag
-	var ver := Label.new()
-	ver.text = APP_VERSION_TAG
-	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	ver.offset_left = -100.0
-	ver.offset_top = -30.0
-	ver.offset_right = -16.0
-	ver.offset_bottom = -10.0
-	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ver.add_theme_font_size_override("font_size", 12)
-	ver.add_theme_color_override("font_color", Color(0.55, 0.62, 0.70, 0.90))
-	root.add_child(ver)
-
-	_launch_overlay = root
+	var menu := MainMenuUI.new()
+	menu.name = &"LaunchOverlay"
+	menu.set_version_tag(APP_VERSION_TAG)
+	menu.action_requested.connect(_on_main_menu_action)
+	_launch_overlay = menu
 	_refresh_launch_subtitle()
 	_refresh_profile_badge()
 
 
+func _on_main_menu_action(action_id: StringName) -> void:
+	match action_id:
+		&"play_1p":
+			_active_trial_id = ""
+			_trial_forbidden_vehicle = &""
+			start_match(false)
+		&"play_2p":
+			_active_trial_id = ""
+			_trial_forbidden_vehicle = &""
+			start_match(true)
+		&"match_setup":
+			if _map_setup_menu != null:
+				_map_setup_menu.open_setup()
+		&"barracks":
+			if _barracks_menu != null:
+				_barracks_menu.open_barracks(0)
+		&"solo_trials":
+			if _barracks_menu != null:
+				_barracks_menu.open_barracks(2)
+		&"settings":
+			if _settings_menu != null:
+				_settings_menu.open_settings(&"CONTROLS")
+		&"how_to_play":
+			if _settings_menu != null:
+				_settings_menu.open_settings(&"HELP")
+		&"quit":
+			get_tree().quit()
+
+
 func _refresh_profile_badge() -> void:
-	if _profile_badge_label == null:
-		return
+	var badge_text: String = "PVT [^]  PRIVATE  |  0 XP"
 	var pm: Node = get_node_or_null("/root/ProfileManager") if is_inside_tree() else null
 	if pm != null and pm.has_method("get_rank_insignia"):
-		_profile_badge_label.text = "%s  %s  |  %d XP" % [
+		badge_text = "%s  %s  |  %d XP" % [
 			str(pm.call("get_rank_insignia")),
 			str(pm.call("get_rank_title")).to_upper(),
 			int(pm.call("get_total_xp")),
 		]
-	else:
-		_profile_badge_label.text = "PVT [^]  PRIVATE  |  0 XP"
+	if _launch_overlay is MainMenuUI:
+		(_launch_overlay as MainMenuUI).set_profile_badge(badge_text)
+	elif _profile_badge_label != null:
+		_profile_badge_label.text = badge_text
 
 
 func _refresh_launch_subtitle() -> void:
-	if _launch_subtitle_label != null:
-		_launch_subtitle_label.text = "THEATER: %s  //  FIRST TO %d  //  %d MIN  //  LOADOUTS: %s" % [
-			str(_selected_map_id).to_upper(),
-			_score_limit,
-			int(_time_limit_sec / 60.0),
-			"CUSTOM" if _custom_loadouts_enabled else "STANDARD",
-		]
+	var timer_str: String = "UNLIMITED" if _time_limit_sec <= 0.0 else ("%d MIN" % int(_time_limit_sec / 60.0))
+	var sub: String = "THEATER: %s  //  FIRST TO %d  //  %s  //  LOADOUTS: %s" % [
+		str(_selected_map_id).to_upper(),
+		_score_limit,
+		timer_str,
+		"CUSTOM" if _custom_loadouts_enabled else "STANDARD",
+	]
+	if _launch_overlay is MainMenuUI:
+		(_launch_overlay as MainMenuUI).set_subtitle(sub)
+	elif _launch_subtitle_label != null:
+		_launch_subtitle_label.text = sub
 
 
 func _build_shared_split_screen_header_and_minimap() -> void:
