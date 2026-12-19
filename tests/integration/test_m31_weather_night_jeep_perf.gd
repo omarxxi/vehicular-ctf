@@ -40,7 +40,11 @@ func _test_capture_duration_15s() -> void:
 	)
 
 	var node := CaptureNode.new()
-	node.configure(&"m31_radar", CaptureNode.TYPE_RADAR, Vector3.ZERO)
+	node.configure({
+		"node_id": &"m31_radar",
+		"node_type": CaptureNode.NODE_TYPE_RADAR,
+		"capture_duration_sec": 15.0,
+	})
 	var blue_jeep := JeepController.new()
 	blue_jeep.team_id = DataTypes.TEAM_BLUE
 	blue_jeep.position = Vector3.ZERO
