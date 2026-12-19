@@ -20,6 +20,7 @@ var allow_base_annihilation: bool = true
 var selected_time_of_day: StringName = LightingManager.PRESET_DAY
 var selected_weather: StringName = WeatherManager.WEATHER_CLEAR
 var selected_mode: StringName = MODE_SKIRMISH
+var custom_loadouts_enabled: bool = false
 
 var _map_ids: Array[StringName] = []
 var _map_index: int = 0
@@ -235,6 +236,18 @@ func _build_ui() -> void:
 		selected_weather = weather_presets[clampi(idx, 0, weather_presets.size() - 1)]
 	)
 	rules_vbox.add_child(weather_btn)
+
+	var loadout_lbl := Label.new()
+	loadout_lbl.text = "LOADOUTS"
+	rules_vbox.add_child(loadout_lbl)
+	var loadout_btn := OptionButton.new()
+	loadout_btn.add_item("STANDARD (SYMMETRIC)")
+	loadout_btn.add_item("CUSTOM (SIDEGRADES)")
+	loadout_btn.selected = 1 if custom_loadouts_enabled else 0
+	loadout_btn.item_selected.connect(func(idx: int) -> void:
+		custom_loadouts_enabled = (idx == 1)
+	)
+	rules_vbox.add_child(loadout_btn)
 
 	var apply_btn := Button.new()
 	apply_btn.text = "CONFIRM SETUP"

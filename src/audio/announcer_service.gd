@@ -14,6 +14,8 @@ var _active_timer: float = 0.0
 var _toast_panel: PanelContainer = null
 var _toast_label: Label = null
 var _viewer_team_id: int = DataTypes.TEAM_BLUE
+var _flair_prefix: String = "[COMMAND]"
+var _flair_signoff: String = ""
 
 
 func _ready() -> void:
@@ -25,6 +27,11 @@ func _ready() -> void:
 
 func set_viewer_team(team_id: int) -> void:
 	_viewer_team_id = team_id
+
+
+func set_radio_flair(prefix: String, signoff: String = "") -> void:
+	_flair_prefix = prefix if prefix != "" else "[COMMAND]"
+	_flair_signoff = signoff
 
 
 func _process(delta: float) -> void:
@@ -94,6 +101,10 @@ func _dequeue_next() -> void:
 	var next_item: Dictionary = _queue.pop_front()
 	var key: StringName = next_item["key"]
 	var text: String = str(next_item["subtitle"])
+	if text.begins_with("[COMMAND]"):
+		text = _flair_prefix + text.substr(9)
+	if _flair_signoff != "":
+		text += _flair_signoff
 	_active_timer = CALLOUT_DISPLAY_SEC
 
 	if _toast_label != null:

@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "trials": [
+    {
+      "id": "trial_speed_extract",
+      "name": "Speed Extract",
+      "description": "Breach the enemy Flag Building and capture 1 flag as fast as possible.",
+      "map_id": "map_01_coastal_bastion",
+      "time_of_day": "day",
+      "weather": "clear",
+      "score_limit": 1,
+      "time_limit_sec": 300.0,
+      "rule": "speed_extract",
+      "forbid_vehicle": "",
+      "max_deaths": -1,
+      "bronze_sec": 180.0,
+      "silver_sec": 135.0,
+      "gold_sec": 95.0
+    },
+    {
+      "id": "trial_zero_deaths",
+      "name": "Zero Deaths Victory",
+      "description": "Win a 1-capture skirmish on Canyon Crossing without losing a single vehicle.",
+      "map_id": "map_canyon_crossing_36x22",
+      "time_of_day": "day",
+      "weather": "windy",
+      "score_limit": 1,
+      "time_limit_sec": 300.0,
+      "rule": "zero_deaths",
+      "forbid_vehicle": "",
+      "max_deaths": 0,
+      "bronze_sec": 240.0,
+      "silver_sec": 180.0,
+      "gold_sec": 130.0
+    },
+    {
+      "id": "trial_demolition_run",
+      "name": "Demolition Run (No ASV)",
+      "description": "Destroy the Flag Building and extract 1 flag on Fortress Divide without deploying the ASV.",
+      "map_id": "map_fortress_divide_36x22",
+      "time_of_day": "dusk",
+      "weather": "clear",
+      "score_limit": 1,
+      "time_limit_sec": 300.0,
+      "rule": "no_asv",
+      "forbid_vehicle": "asv",
+      "max_deaths": -1,
+      "bronze_sec": 220.0,
+      "silver_sec": 165.0,
+      "gold_sec": 120.0
+    },
+    {
+      "id": "trial_night_recon",
+      "name": "Night Recon Raid",
+      "description": "Operate under night Fog of War on Coastal Pass and secure 1 flag capture.",
+      "map_id": "map_coastal_pass_36x22",
+      "time_of_day": "night",
+      "weather": "rain",
+      "score_limit": 1,
+      "time_limit_sec": 300.0,
+      "rule": "night_recon",
+      "forbid_vehicle": "",
+      "max_deaths": -1,
+      "bronze_sec": 210.0,
+      "silver_sec": 160.0,
+      "gold_sec": 115.0
+    }
+  ]
+}

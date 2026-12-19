@@ -115,6 +115,104 @@ func load_vehicle_data(id: StringName = &"") -> void:
 	configure_headlight_for_vehicle()
 
 
+var active_camo_id: String = "default"
+var active_sidegrade_modifiers: Dictionary = {}
+
+
+func apply_progression_loadout(camo_def: Dictionary, sidegrade_mods: Dictionary) -> void:
+	active_camo_id = str(camo_def.get("id", "default"))
+	active_sidegrade_modifiers = sidegrade_mods.duplicate(true)
+
+	# 1. Apply balanced tactical sidegrade modifiers (empty dict in STANDARD mode)
+	if not active_sidegrade_modifiers.is_empty():
+		var hp_mult: float = clampf(float(active_sidegrade_modifiers.get("hp_max_mult", 1.0)), 0.70, 1.30)
+		var fuel_mult: float = clampf(float(active_sidegrade_modifiers.get("fuel_max_mult", 1.0)), 0.70, 1.40)
+		var ap_mult: float = clampf(float(active_sidegrade_modifiers.get("ammo_primary_mult", 1.0)), 0.65, 1.40)
+		var as_mult: float = clampf(float(active_sidegrade_modifiers.get("ammo_secondary_mult", 1.0)), 0.65, 1.60)
+		var cd_mult: float = clampf(float(active_sidegrade_modifiers.get("primary_cooldown_mult", 1.0)), 0.75, 1.35)
+		var struct_mult: float = clampf(float(active_sidegrade_modifiers.get("structure_damage_mult", 1.0)), 0.75, 1.35)
+		var spd_mult: float = clampf(float(active_sidegrade_modifiers.get("speed_mult", 1.0)), 0.75, 1.25)
+		var acc_mult: float = clampf(float(active_sidegrade_modifiers.get("accel_mult", 1.0)), 0.75, 1.25)
+
+		hp_max = maxf(1.0, roundf(hp_max * hp_mult))
+		hp = hp_max
+		fuel_max = maxf(10.0, fuel_max * fuel_mult)
+		fuel = fuel_max
+		ammo_primary_max = maxi(1, int(roundf(float(ammo_primary_max) * ap_mult)))
+		ammo_primary = ammo_primary_max
+		ammo_secondary_max = maxi(0, int(roundf(float(ammo_secondary_max) * as_mult)))
+		ammo_secondary = ammo_secondary_max
+		primary_cooldown_sec = maxf(0.05, primary_cooldown_sec * cd_mult)
+		structure_damage_multiplier *= struct_mult
+		if stats != null:
+			var cloned := DataTypes.VehicleData.new()
+			cloned.id = stats.id
+			cloned.display_name = stats.display_name
+			cloned.hp = int(hp_max)
+			cloned.speed = stats.speed * spd_mult
+			cloned.accel = stats.accel * acc_mult
+			cloned.turn_rate = stats.turn_rate
+			cloned.turret_turn_rate = stats.turret_turn_rate
+			cloned.armor_class = stats.armor_class
+			cloned.armor_percent = stats.armor_percent
+			cloned.can_carry_flag = stats.can_carry_flag
+			cloned.can_clear_mines = stats.can_clear_mines
+			cloned.fuel_max = fuel_max
+			cloned.fuel_drain_move_per_sec = stats.fuel_drain_move_per_sec
+			cloned.fuel_drain_idle_per_sec = stats.fuel_drain_idle_per_sec
+			cloned.ammo_primary = ammo_primary_max
+			cloned.ammo_secondary = ammo_secondary_max
+			cloned.domain = stats.domain
+			cloned.water_speed_multiplier = stats.water_speed_multiplier
+			cloned.structure_damage_multiplier = structure_damage_multiplier
+			cloned.vision_radius = stats.vision_radius
+			cloned.fire_cooldown_primary = primary_cooldown_sec
+			cloned.fire_cooldown_secondary = secondary_cooldown_sec
+			cloned.visual_scene_path = stats.visual_scene_path
+			cloned.sfx_keys = stats.sfx_keys.duplicate()
+			stats = cloned
+
+	# 2. Apply cosmetic camo livery strictly to VisualRoot materials (never touches physics/hitboxes)
+	_apply_camo_to_visual_root(camo_def)
+
+
+func _apply_camo_to_visual_root(camo_def: Dictionary) -> void:
+	var blend: float = clampf(float(camo_def.get("blend", 0.0)), 0.0, 0.85)
+	if blend <= 0.001:
+		return
+	var visual_root: Node3D = get_node_or_null("VisualRoot") as Node3D
+	if visual_root == null:
+		return
+	var tint_arr: Variant = camo_def.get("tint", [1.0, 1.0, 1.0])
+	var tint_col := Color.WHITE
+	if tint_arr is Array and (tint_arr as Array).size() >= 3:
+		tint_col = Color(float(tint_arr[0]), float(tint_arr[1]), float(tint_arr[2]), 1.0)
+	var rough: float = clampf(float(camo_def.get("roughness", 0.65)), 0.05, 1.0)
+	var metal: float = clampf(float(camo_def.get("metallic", 0.15)), 0.0, 1.0)
+	_tint_visual_subtree(visual_root, tint_col, blend, rough, metal)
+
+
+func _tint_visual_subtree(node: Node, tint_col: Color, blend: float, rough: float, metal: float) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.material_override is StandardMaterial3D:
+			var dup: StandardMaterial3D = (mi.material_override as StandardMaterial3D).duplicate()
+			dup.albedo_color = dup.albedo_color.lerp(tint_col, blend)
+			dup.roughness = rough
+			dup.metallic = metal
+			mi.material_override = dup
+	elif node is CSGShape3D:
+		var csg := node as CSGShape3D
+		if csg.material is StandardMaterial3D:
+			var dup2: StandardMaterial3D = (csg.material as StandardMaterial3D).duplicate()
+			dup2.albedo_color = dup2.albedo_color.lerp(tint_col, blend)
+			dup2.roughness = rough
+			dup2.metallic = metal
+			csg.material = dup2
+	for child: Node in node.get_children():
+		_tint_visual_subtree(child, tint_col, blend, rough, metal)
+
+
 func _physics_process(delta: float) -> void:
 	if is_destroyed or is_in_bay:
 		return
