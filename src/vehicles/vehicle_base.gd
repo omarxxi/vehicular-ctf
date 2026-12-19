@@ -158,7 +158,8 @@ func apply_progression_loadout(camo_def: Dictionary, sidegrade_mods: Dictionary)
 			cloned.can_carry_flag = stats.can_carry_flag
 			cloned.can_clear_mines = stats.can_clear_mines
 			cloned.fuel_max = fuel_max
-			cloned.fuel_burn_rate = stats.fuel_burn_rate
+			cloned.fuel_drain_move_per_sec = stats.fuel_drain_move_per_sec
+			cloned.fuel_drain_idle_per_sec = stats.fuel_drain_idle_per_sec
 			cloned.ammo_primary = ammo_primary_max
 			cloned.ammo_secondary = ammo_secondary_max
 			cloned.domain = stats.domain
