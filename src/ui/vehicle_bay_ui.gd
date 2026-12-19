@@ -376,6 +376,18 @@ func confirm_selection() -> StringName:
 	return chosen
 
 
+func confirm_deploy() -> StringName:
+	return confirm_selection()
+
+
+func get_available_vehicle_ids() -> Array[StringName]:
+	return get_roster_ids()
+
+
+func get_vehicle_entry(vehicle_id: StringName) -> DataTypes.VehicleData:
+	return _roster_data.get(vehicle_id, null)
+
+
 func _ensure_ui_built() -> void:
 	if _ui_built:
 		return
