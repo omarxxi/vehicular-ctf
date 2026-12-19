@@ -63,9 +63,9 @@ func _test_generated_wav_sfx_files() -> void:
 	if am != null:
 		var loaded: bool = bool(am.call("load_manifest"))
 		_assert(loaded, "AudioManager loads audio_manifest.json cleanly")
-		_assert(bool(am.call("has_key", &"tank_fire")), "audio_manifest contains tank_fire")
-		_assert(bool(am.call("has_key", &"ui_deploy")), "audio_manifest contains ui_deploy")
-		_assert(bool(am.call("has_key", &"vehicle_loss_laugh")), "audio_manifest contains vehicle_loss_laugh")
+		_assert(bool(am.call("has_key", &"tank_cannon_fire")), "audio_manifest contains tank_cannon_fire")
+		_assert(bool(am.call("has_key", &"ui_bay_deploy")), "audio_manifest contains ui_bay_deploy")
+		_assert(bool(am.call("has_key", &"unit_lost_laugh")), "audio_manifest contains unit_lost_laugh")
 		am.free()
 
 
