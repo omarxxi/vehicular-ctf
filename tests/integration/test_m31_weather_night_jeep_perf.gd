@@ -61,12 +61,12 @@ func _test_capture_duration_15s() -> void:
 	blue_jeep.global_position = Vector3.ZERO
 
 	for _i: int in range(14):
-		node.step_capture(1.0, [blue_jeep])
+		node.step_capture(1.0, [DataTypes.TEAM_BLUE])
 	_assert_true(
 		node.owner_team_id == DataTypes.TEAM_NEUTRAL,
 		"CaptureNode remains neutral at 14.0s"
 	)
-	node.step_capture(1.1, [blue_jeep])
+	node.step_capture(1.1, [DataTypes.TEAM_BLUE])
 	_assert_true(
 		node.owner_team_id == DataTypes.TEAM_BLUE,
 		"CaptureNode completes capture by 15.1s (15.0s threshold)"
