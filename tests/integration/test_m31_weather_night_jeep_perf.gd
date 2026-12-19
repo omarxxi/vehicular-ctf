@@ -39,7 +39,16 @@ func _test_capture_duration_15s() -> void:
 		"CaptureNode.DEFAULT_CAPTURE_DURATION_SEC is 15.0s"
 	)
 
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		_assert_true(false, "SceneTree root available for CaptureNode 15s test")
+		return
+
+	var arena := Node3D.new()
+	tree.root.add_child(arena)
+
 	var node := CaptureNode.new()
+	arena.add_child(node)
 	node.configure({
 		"node_id": &"m31_radar",
 		"node_type": CaptureNode.NODE_TYPE_RADAR,
@@ -47,7 +56,9 @@ func _test_capture_duration_15s() -> void:
 	})
 	var blue_jeep := JeepController.new()
 	blue_jeep.team_id = DataTypes.TEAM_BLUE
-	blue_jeep.position = Vector3.ZERO
+	blue_jeep.is_player_controlled = false
+	arena.add_child(blue_jeep)
+	blue_jeep.global_position = Vector3.ZERO
 
 	for _i: int in range(14):
 		node.step_capture(1.0, [blue_jeep])
@@ -60,8 +71,8 @@ func _test_capture_duration_15s() -> void:
 		node.owner_team_id == DataTypes.TEAM_BLUE,
 		"CaptureNode completes capture by 15.1s (15.0s threshold)"
 	)
-	blue_jeep.free()
-	node.free()
+	tree.root.remove_child(arena)
+	arena.free()
 
 
 func _test_jeep_shoreline_climb_from_water() -> void:

@@ -24,6 +24,10 @@ func set_rain_state(active: bool, tier: String = "Medium") -> void:
 	queue_redraw()
 
 
+func is_active() -> bool:
+	return rain_active
+
+
 func _process(delta: float) -> void:
 	if not visible:
 		return
