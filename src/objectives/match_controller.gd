@@ -19,6 +19,8 @@ signal match_ended(winner_team_id: int, reason: StringName)
 @export var overtime_limit_sec: float = 180.0
 @export var allow_base_annihilation: bool = true
 
+const UNLIMITED_TIME_SENTINEL: float = 0.0
+
 var scores: Dictionary = {
 	DataTypes.TEAM_BLUE: 0,
 	DataTypes.TEAM_RED: 0,
@@ -28,6 +30,8 @@ var destruction_counts: Dictionary = {
 	DataTypes.TEAM_RED: 0,
 }
 var time_remaining_sec: float = 600.0
+var elapsed_time_sec: float = 0.0
+var is_unlimited_time: bool = false
 var is_overtime: bool = false
 var is_match_over: bool = false
 var winner_team_id: int = DataTypes.TEAM_NEUTRAL
@@ -45,13 +49,15 @@ func start_match(
 	p_allow_base_annihilation: bool = true
 ) -> void:
 	score_limit = maxi(1, p_score_limit)
-	match_time_limit_sec = maxf(1.0, p_match_time_limit_sec)
+	is_unlimited_time = p_match_time_limit_sec <= 0.0
+	match_time_limit_sec = 0.0 if is_unlimited_time else maxf(1.0, p_match_time_limit_sec)
 	allow_base_annihilation = p_allow_base_annihilation
 	scores[DataTypes.TEAM_BLUE] = 0
 	scores[DataTypes.TEAM_RED] = 0
 	destruction_counts[DataTypes.TEAM_BLUE] = 0
 	destruction_counts[DataTypes.TEAM_RED] = 0
-	time_remaining_sec = match_time_limit_sec
+	time_remaining_sec = -1.0 if is_unlimited_time else match_time_limit_sec
+	elapsed_time_sec = 0.0
 	is_overtime = false
 	is_match_over = false
 	winner_team_id = DataTypes.TEAM_NEUTRAL
@@ -101,6 +107,10 @@ func record_destruction(credit_team_id: int) -> void:
 
 func tick(delta: float) -> void:
 	if is_match_over or delta <= 0.0:
+		return
+
+	elapsed_time_sec += delta
+	if is_unlimited_time:
 		return
 
 	time_remaining_sec = maxf(0.0, time_remaining_sec - delta)

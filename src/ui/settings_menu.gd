@@ -13,6 +13,7 @@ var _content_container: VBoxContainer = null
 var _tab_buttons: Dictionary = {}
 var _listening_action: StringName = &""
 var _listening_gamepad: bool = false
+var _slide_tween: Tween = null
 
 
 func _ready() -> void:
@@ -30,9 +31,24 @@ func open_settings(initial_tab: StringName = &"CONTROLS") -> void:
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_show_tab(initial_tab)
+	if is_inside_tree():
+		if _slide_tween != null and _slide_tween.is_valid():
+			_slide_tween.kill()
+		position.x = 240.0
+		modulate.a = 0.0
+		_slide_tween = create_tween()
+		_slide_tween.set_parallel(true)
+		_slide_tween.set_trans(Tween.TRANS_CUBIC)
+		_slide_tween.set_ease(Tween.EASE_OUT)
+		_slide_tween.tween_property(self, "position:x", 0.0, 0.22)
+		_slide_tween.tween_property(self, "modulate:a", 1.0, 0.22)
 
 
 func close_settings() -> void:
+	if _slide_tween != null and _slide_tween.is_valid():
+		_slide_tween.kill()
+	position.x = 0.0
+	modulate.a = 1.0
 	_listening_action = &""
 	SettingsManager.save_settings()
 	VehicleInput.save_bindings()

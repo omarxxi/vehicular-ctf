@@ -21,6 +21,7 @@ var _trials_container: VBoxContainer = null
 var _achievements_container: VBoxContainer = null
 var _leaderboard_container: VBoxContainer = null
 var _lb_map_opt: OptionButton = null
+var _slide_tween: Tween = null
 
 
 func _ready() -> void:
@@ -38,9 +39,24 @@ func open_barracks(tab_index: int = 0) -> void:
 		_tabs.current_tab = tab_index
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	if is_inside_tree():
+		if _slide_tween != null and _slide_tween.is_valid():
+			_slide_tween.kill()
+		position.x = 240.0
+		modulate.a = 0.0
+		_slide_tween = create_tween()
+		_slide_tween.set_parallel(true)
+		_slide_tween.set_trans(Tween.TRANS_CUBIC)
+		_slide_tween.set_ease(Tween.EASE_OUT)
+		_slide_tween.tween_property(self, "position:x", 0.0, 0.22)
+		_slide_tween.tween_property(self, "modulate:a", 1.0, 0.22)
 
 
 func close_barracks() -> void:
+	if _slide_tween != null and _slide_tween.is_valid():
+		_slide_tween.kill()
+	position.x = 0.0
+	modulate.a = 1.0
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	closed.emit()

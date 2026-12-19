@@ -226,7 +226,7 @@ func update_scores(blue_score: int, red_score: int, score_limit: int = DEFAULT_S
 
 
 func update_timer(remaining_sec: float, is_overtime: bool = false) -> void:
-	_remaining_time_sec = maxf(remaining_sec, 0.0)
+	_remaining_time_sec = remaining_sec
 	_is_overtime = is_overtime
 	_refresh_scoreboard()
 
@@ -274,6 +274,8 @@ func get_team_score(score_team_id: int) -> int:
 
 
 func format_timer_text(seconds: float, overtime: bool = false) -> String:
+	if seconds < 0.0:
+		return "∞ UNLIMITED"
 	var total: int = maxi(0, int(ceilf(seconds)))
 	var mins: int = total / 60
 	var secs: int = total % 60
