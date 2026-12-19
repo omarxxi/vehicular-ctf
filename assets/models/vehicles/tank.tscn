@@ -1,0 +1,92 @@
+[gd_scene load_steps=10 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_armor"]
+albedo_color = Color(0.22, 0.44, 0.78, 1)
+metallic = 0.22
+roughness = 0.68
+
+[sub_resource type="StandardMaterial3D" id="Mat_tread"]
+albedo_color = Color(0.11, 0.12, 0.13, 1)
+metallic = 0.35
+roughness = 0.88
+
+[sub_resource type="StandardMaterial3D" id="Mat_metal"]
+albedo_color = Color(0.24, 0.26, 0.29, 1)
+metallic = 0.82
+roughness = 0.32
+
+[sub_resource type="StandardMaterial3D" id="Mat_headlight"]
+albedo_color = Color(1, 0.94, 0.75, 1)
+emission_enabled = true
+emission = Color(1, 0.88, 0.55, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="BoxMesh" id="Mesh_hull"]
+size = Vector3(2.9, 0.92, 4.6)
+
+[sub_resource type="BoxMesh" id="Mesh_tread"]
+size = Vector3(0.62, 0.82, 4.9)
+
+[sub_resource type="BoxMesh" id="Mesh_turret"]
+size = Vector3(2.05, 0.78, 2.45)
+
+[sub_resource type="CylinderMesh" id="Mesh_barrel"]
+top_radius = 0.14
+bottom_radius = 0.17
+height = 3.2
+radial_segments = 10
+
+[sub_resource type="CylinderMesh" id="Mesh_hatch"]
+top_radius = 0.38
+bottom_radius = 0.42
+height = 0.18
+radial_segments = 10
+
+[node name="TankModel" type="Node3D"]
+
+[node name="Hull" type="MeshInstance3D" parent="." groups=["team_armor"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, 0)
+mesh = SubResource("Mesh_hull")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="TreadL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.62, 0.44, 0)
+mesh = SubResource("Mesh_tread")
+surface_material_override/0 = SubResource("Mat_tread")
+
+[node name="TreadR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.62, 0.44, 0)
+mesh = SubResource("Mesh_tread")
+surface_material_override/0 = SubResource("Mat_tread")
+
+[node name="FactionStripe" type="MeshInstance3D" parent="." groups=["team_stripe"]]
+transform = Transform3D(0.95, 0, 0, 0, 0.08, 0, 0, 0, 0.18, 0, 1.1, -1.55)
+mesh = SubResource("Mesh_hull")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="HeadlightL" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.1, 0, 0, 0, 0.18, 0, 0, 0, 0.04, -1.0, 0.9, -2.32)
+mesh = SubResource("Mesh_hull")
+surface_material_override/0 = SubResource("Mat_headlight")
+
+[node name="HeadlightR" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.1, 0, 0, 0, 0.18, 0, 0, 0, 0.04, 1.0, 0.9, -2.32)
+mesh = SubResource("Mesh_hull")
+surface_material_override/0 = SubResource("Mat_headlight")
+
+[node name="VisualTurret" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.32, 0.1)
+
+[node name="TurretHousing" type="MeshInstance3D" parent="VisualTurret" groups=["team_armor"]]
+mesh = SubResource("Mesh_turret")
+surface_material_override/0 = SubResource("Mat_armor")
+
+[node name="CommanderHatch" type="MeshInstance3D" parent="VisualTurret"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.45, 0.35)
+mesh = SubResource("Mesh_hatch")
+surface_material_override/0 = SubResource("Mat_metal")
+
+[node name="BarrelMesh" type="MeshInstance3D" parent="VisualTurret"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.08, -2.35)
+mesh = SubResource("Mesh_barrel")
+surface_material_override/0 = SubResource("Mat_metal")

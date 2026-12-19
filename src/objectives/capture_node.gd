@@ -331,6 +331,11 @@ func _process(delta: float) -> void:
 		_beacon_material.emission_energy_multiplier = 1.4 + pulse * 2.2
 	if beacon_light != null:
 		beacon_light.light_energy = 0.8 + pulse * 1.1
+	if _visual_root != null and not is_destroyed:
+		var dish: Node3D = _visual_root.get_node_or_null("StylizedModel/RadarDish") as Node3D
+		if dish != null:
+			var spin_rate: float = 2.6 if owner_team_id != DataTypes.TEAM_NEUTRAL else 0.7
+			dish.rotation.y += spin_rate * delta
 
 
 func _ensure_visuals() -> void:
@@ -440,6 +445,12 @@ func _ensure_visuals() -> void:
 
 func _refresh_visuals() -> void:
 	var owner_color: Color = _team_color(owner_team_id)
+	if _visual_root != null:
+		var stylized: Node = _visual_root.get_node_or_null("StylizedModel")
+		if stylized != null:
+			VisualManifest.apply_team_colors(stylized, owner_team_id)
+			if stylized is Node3D:
+				(stylized as Node3D).visible = not is_destroyed
 	if _body_material != null:
 		_body_material.albedo_color = Color(0.18, 0.18, 0.20, 1.0) if is_destroyed else owner_color
 	if _ring_material != null:

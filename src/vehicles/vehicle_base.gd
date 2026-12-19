@@ -247,6 +247,7 @@ func _physics_process(delta: float) -> void:
 	_update_fuel(delta, move_input)
 	_apply_movement(delta, move_input, aim_dir)
 	_check_deep_water_sinking(delta)
+	_tick_visual_animations_and_vfx(delta, move_input)
 
 	if not is_fire_locked_out():
 		if wants_primary and _primary_timer <= 0.0:
@@ -333,6 +334,7 @@ func try_fire_primary() -> bool:
 		return false
 	ammo_primary -= 1
 	_primary_timer = primary_cooldown_sec
+	_barrel_recoil_offset = 0.55
 	_fire_primary()
 	return true
 
@@ -818,6 +820,12 @@ func _configure_collision_layers() -> void:
 			interaction_area.set_collision_mask_value(DataTypes.LAYER_MINES, true)
 
 
+var _visual_model: Node3D = null
+var _barrel_recoil_offset: float = 0.0
+var _dust_vfx_timer: float = 0.0
+var _damage_vfx_timer: float = 0.0
+
+
 func _rebuild_visual_root() -> void:
 	var visual_root: Node3D = get_node_or_null("VisualRoot") as Node3D
 	if visual_root == null:
@@ -825,15 +833,100 @@ func _rebuild_visual_root() -> void:
 
 	for child: Node in visual_root.get_children():
 		child.queue_free()
+	_visual_model = null
 
 	if stats != null and stats.visual_scene_path != "" and ResourceLoader.exists(stats.visual_scene_path):
 		var packed: Resource = ResourceLoader.load(stats.visual_scene_path)
 		if packed is PackedScene:
 			var inst: Node = (packed as PackedScene).instantiate()
 			visual_root.add_child(inst)
+			if inst is Node3D:
+				_visual_model = inst as Node3D
 			return
 
+	var manifest_vis: Node3D = VisualManifest.instantiate_visual(vehicle_id, team_id)
+	if manifest_vis != null:
+		visual_root.add_child(manifest_vis)
+		_visual_model = manifest_vis
+		return
+
 	_populate_placeholder_visuals(visual_root)
+
+
+func _tick_visual_animations_and_vfx(delta: float, move_input: Vector2) -> void:
+	if _visual_model != null and is_instance_valid(_visual_model):
+		var horiz_spd: float = Vector2(velocity.x, velocity.z).length()
+		# Spin wheels on Jeep / ASV
+		for w_name: String in ["WheelFL", "WheelFR", "WheelRL", "WheelRR", "WheelL1", "WheelL2", "WheelL3", "WheelR1", "WheelR2", "WheelR3"]:
+			var w: Node3D = _visual_model.get_node_or_null(w_name) as Node3D
+			if w != null:
+				w.rotate_x(-horiz_spd * delta * 1.4)
+				if w_name == "WheelFL" or w_name == "WheelFR":
+					w.rotation.y = lerpf(w.rotation.y, clampf(-move_input.x * 0.42, -0.45, 0.45), clampf(delta * 10.0, 0.0, 1.0))
+
+		# Spin Helicopter rotors
+		var m_rotor: Node3D = _visual_model.get_node_or_null("MainRotor") as Node3D
+		if m_rotor != null:
+			m_rotor.rotate_y(delta * 26.0)
+		var t_rotor: Node3D = _visual_model.get_node_or_null("TailRotor") as Node3D
+		if t_rotor != null:
+			t_rotor.rotate_x(delta * 38.0)
+
+		# Sync Tank visual turret & recover barrel recoil
+		var v_turret: Node3D = _visual_model.get_node_or_null("VisualTurret") as Node3D
+		if v_turret != null:
+			var tp: Node3D = get_node_or_null("TurretPivot") as Node3D
+			if tp != null:
+				v_turret.rotation.y = tp.rotation.y
+			var barrel: Node3D = v_turret.get_node_or_null("BarrelMesh") as Node3D
+			if barrel != null:
+				_barrel_recoil_offset = move_toward(_barrel_recoil_offset, 0.0, delta * 2.4)
+				barrel.position.z = -2.35 + _barrel_recoil_offset
+
+	# Lightweight moving dust / heli downwash wake puffs
+	if not is_inside_tree() or get_parent() == null:
+		return
+	var speed_sq: float = velocity.x * velocity.x + velocity.z * velocity.z
+	if speed_sq > 9.0 or domain == DataTypes.DOMAIN_AIR:
+		_dust_vfx_timer += delta
+		if _dust_vfx_timer >= 0.24:
+			_dust_vfx_timer = 0.0
+			var puff_pos: Vector3 = global_position + global_transform.basis.z * 1.8
+			puff_pos.y = 0.35 if domain == DataTypes.DOMAIN_GROUND else maxf(0.35, global_position.y - 4.8)
+			_spawn_lightweight_puff(puff_pos, Color(0.72, 0.66, 0.56, 0.42), 0.55, 0.38)
+
+	# Damage smoke (< 50% HP) & sparks (< 25% HP)
+	var ratio: float = hp / maxf(1.0, hp_max)
+	if ratio < 0.50:
+		_damage_vfx_timer += delta
+		if _damage_vfx_timer >= (0.24 if ratio < 0.25 else 0.42):
+			_damage_vfx_timer = 0.0
+			var smoke_col: Color = Color(0.95, 0.44, 0.14, 0.72) if ratio < 0.25 else Color(0.18, 0.18, 0.20, 0.55)
+			_spawn_lightweight_puff(global_position + Vector3(0.0, 1.5, 0.0), smoke_col, 0.52, 0.55)
+
+
+func _spawn_lightweight_puff(world_pos: Vector3, col: Color, radius: float, life_sec: float) -> void:
+	var parent_node: Node = get_parent()
+	if parent_node == null:
+		return
+	var host := AutoFreeVFX.new()
+	host.lifetime_sec = life_sec
+	host.position = world_pos
+	var mi := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = radius
+	sph.height = radius * 2.0
+	sph.radial_segments = 8
+	sph.rings = 4
+	mi.mesh = sph
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = mat
+	host.add_child(mi)
+	parent_node.add_child(host)
 
 
 func _make_team_material(tid: int, shade: float = 1.0) -> StandardMaterial3D:

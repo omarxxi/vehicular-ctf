@@ -21,6 +21,7 @@ const TEST_SUITES: Array[String] = [
 	"res://tests/integration/test_m41_bay_input_pause_ui.gd",
 	"res://tests/integration/test_m42_mgs_menu_and_timer.gd",
 	"res://tests/integration/test_m5_art_audio_ui_skins.gd",
+	"res://tests/integration/test_m6_family_polish.gd",
 ]
 
 

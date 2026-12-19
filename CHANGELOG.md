@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-19 — Family-Ready Visual, Environment & Procedural Audio Upgrade
+
+### Added & Improved
+- **Stylized Low-Poly Tactical Models & Visual Manifest (`data/visual_manifest.json`, `src/visuals/visual_manifest.gd`, `assets/models/`):**
+  - Replaced plain graybox `VisualRoot` placeholders with multi-part PBR `.tscn` scenes (matte armor, metallic barrels, tinted glass, emissive headlights/beacons, faction stripes) while keeping automatic `.glb` override priority intact:
+    - Vehicles: `assets/models/vehicles/{jeep,tank,asv,helicopter}.tscn` with spinning/steering wheels, Tank turret sync + barrel recoil kick, and spinning Helicopter main/tail rotors.
+    - Structures: `assets/models/structures/{flag_building,turret_base,radar_node}.tscn` with faction tinting and `RadarDish` spinning faster (`0.7` → `2.6 rad/s`) when captured.
+  - Added deterministic, non-blocking, shadowless (`cast_shadow = OFF`, capped `<= 36` props/map) `EnvironmentScatter` along perimeter/wall edges (biome-tinted pine/scrub trees, boulders, sandbag walls, and concrete jersey barriers).
+- **Lighting, Atmosphere, Terrain Noise & Combat VFX (`src/maps/lighting_manager.gd`, `src/maps/terrain_detail.gdshader`, `src/vehicles/projectile.gd`, `src/vehicles/vehicle_base.gd`):**
+  - Enabled **ACES Filmic** tonemapping + biome-matched distance fog (`coastal` haze, `desert` dust, `night` blue) in `LightingManager`.
+  - Added world-space procedural value-noise shader (`src/maps/terrain_detail.gdshader`) on ground and high-ground tiles.
+  - Upgraded combat VFX with multi-layer explosions (flash sphere + dark smoke puff + expanding ring), homing missile smoke trails, moving vehicle dust/wake puffs, and `< 50%` / `< 25%` HP damage smoke & sparks.
+- **Procedural `.wav` SFX Generator (`tools/generate_sfx.py`, `assets/audio/sfx/*.wav`, `data/audio_manifest.json`):**
+  - Built a stdlib-only Python synthesizer (`wave`, `math`, `random`, `struct`) and generated **19 crisp retro-military `.wav` files** (`mg_fire`, `tank_cannon`, `missile_launch`, `aa_lock_beep`, `explosion_small`, `explosion_large`, `hit_armor`, `capture_tick`, `capture_complete`, `flag_pickup`, `flag_score`, `bailout`, `vehicle_loss_laugh`, `ui_hover`, `ui_click`, `ui_deploy`, `ui_back`, `heli_rotor_loop`, `engine_hum_loop`) wired across 48 cues in `data/audio_manifest.json` (with graceful `.ogg` music fallback preserved).
+- **Headless Tests (`tests/integration/test_m6_family_polish.gd`):**
+  - Verified all 19 generated RIFF `.wav` files + `AudioManager` manifest loading, all 8 `VisualManifest` stylized `.tscn` scenes, ACES tonemapping + biome fog, `terrain_detail.gdshader`, and non-blocking shadowless `EnvironmentScatter` on `map_02_canyon_run`.
+
 ## [0.5.0] - 2026-12-19 — Option B: Unified Master Theme, Swappable 9-Slice HUD Skins, Dual-Mode 2D/3D Portrait & Art/Audio Pipeline
 
 ### Added & Improved

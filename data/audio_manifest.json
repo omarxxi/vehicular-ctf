@@ -45,21 +45,21 @@
       "loop": false
     },
     "jeep_engine_loop": {
-      "path": "res://assets/audio/sfx/jeep_engine_loop.ogg",
+      "path": "res://assets/audio/sfx/engine_hum_loop.wav",
       "bus": "SFX",
       "volume_db": -10.0,
       "max_distance": 55.0,
       "loop": true
     },
     "jeep_mg_fire": {
-      "path": "res://assets/audio/sfx/jeep_mg_fire.wav",
+      "path": "res://assets/audio/sfx/mg_fire.wav",
       "bus": "SFX",
       "volume_db": -3.0,
       "max_distance": 65.0,
       "loop": false
     },
     "jeep_turbo_boost": {
-      "path": "res://assets/audio/sfx/jeep_turbo_boost.wav",
+      "path": "res://assets/audio/sfx/missile_launch.wav",
       "bus": "SFX",
       "volume_db": -2.0,
       "max_distance": 60.0,
@@ -73,7 +73,7 @@
       "loop": false
     },
     "tank_engine_loop": {
-      "path": "res://assets/audio/sfx/tank_engine_loop.ogg",
+      "path": "res://assets/audio/sfx/engine_hum_loop.wav",
       "bus": "SFX",
       "volume_db": -9.0,
       "max_distance": 65.0,
@@ -87,35 +87,35 @@
       "loop": true
     },
     "tank_cannon_fire": {
-      "path": "res://assets/audio/sfx/tank_cannon_fire.wav",
+      "path": "res://assets/audio/sfx/tank_cannon.wav",
       "bus": "SFX",
       "volume_db": 0.0,
       "max_distance": 110.0,
       "loop": false
     },
     "tank_coaxial_fire": {
-      "path": "res://assets/audio/sfx/tank_coaxial_fire.wav",
+      "path": "res://assets/audio/sfx/mg_fire.wav",
       "bus": "SFX",
       "volume_db": -3.0,
       "max_distance": 75.0,
       "loop": false
     },
     "asv_engine_loop": {
-      "path": "res://assets/audio/sfx/asv_engine_loop.ogg",
+      "path": "res://assets/audio/sfx/engine_hum_loop.wav",
       "bus": "SFX",
       "volume_db": -8.0,
       "max_distance": 70.0,
       "loop": true
     },
     "asv_mortar_fire": {
-      "path": "res://assets/audio/sfx/asv_mortar_fire.wav",
+      "path": "res://assets/audio/sfx/tank_cannon.wav",
       "bus": "SFX",
       "volume_db": 1.0,
       "max_distance": 120.0,
       "loop": false
     },
     "asv_mine_deploy": {
-      "path": "res://assets/audio/sfx/asv_mine_deploy.wav",
+      "path": "res://assets/audio/sfx/capture_tick.wav",
       "bus": "SFX",
       "volume_db": -2.0,
       "max_distance": 45.0,
@@ -150,14 +150,14 @@
       "loop": false
     },
     "weapon_dry_fire": {
-      "path": "res://assets/audio/sfx/weapon_dry_fire.wav",
+      "path": "res://assets/audio/sfx/ui_back.wav",
       "bus": "SFX",
       "volume_db": -4.0,
       "max_distance": 30.0,
       "loop": false
     },
     "impact_light": {
-      "path": "res://assets/audio/sfx/impact_light.wav",
+      "path": "res://assets/audio/sfx/hit_armor.wav",
       "bus": "SFX",
       "volume_db": -3.0,
       "max_distance": 60.0,
@@ -171,7 +171,7 @@
       "loop": false
     },
     "impact_heavy": {
-      "path": "res://assets/audio/sfx/impact_heavy.wav",
+      "path": "res://assets/audio/sfx/explosion_small.wav",
       "bus": "SFX",
       "volume_db": 0.0,
       "max_distance": 95.0,
@@ -213,7 +213,7 @@
       "loop": false
     },
     "mine_cleared": {
-      "path": "res://assets/audio/sfx/mine_cleared.wav",
+      "path": "res://assets/audio/sfx/explosion_small.wav",
       "bus": "SFX",
       "volume_db": -2.0,
       "max_distance": 75.0,
@@ -241,14 +241,14 @@
       "loop": false
     },
     "turret_fire": {
-      "path": "res://assets/audio/sfx/turret_fire.wav",
+      "path": "res://assets/audio/sfx/mg_fire.wav",
       "bus": "SFX",
       "volume_db": -2.0,
       "max_distance": 90.0,
       "loop": false
     },
     "bay_resupply_tick": {
-      "path": "res://assets/audio/sfx/bay_resupply_tick.wav",
+      "path": "res://assets/audio/sfx/capture_tick.wav",
       "bus": "SFX",
       "volume_db": -5.0,
       "max_distance": 35.0,
@@ -318,14 +318,14 @@
       "loop": false
     },
     "ui_button_click": {
-      "path": "res://assets/audio/ui/button_click.wav",
+      "path": "res://assets/audio/sfx/ui_click.wav",
       "bus": "UI",
       "volume_db": -5.0,
       "max_distance": 0.0,
       "loop": false
     },
     "ui_bay_open": {
-      "path": "res://assets/audio/ui/bay_open.wav",
+      "path": "res://assets/audio/sfx/ui_click.wav",
       "bus": "UI",
       "volume_db": -4.0,
       "max_distance": 0.0,
@@ -346,7 +346,7 @@
       "loop": false
     },
     "ui_low_fuel_warning": {
-      "path": "res://assets/audio/ui/low_fuel_warning.wav",
+      "path": "res://assets/audio/sfx/aa_lock_beep.wav",
       "bus": "UI",
       "volume_db": -2.0,
       "max_distance": 0.0,
@@ -367,7 +367,7 @@
       "loop": false
     },
     "unit_lost_laugh": {
-      "path": "res://assets/audio/sfx/unit_lost_laugh.wav",
+      "path": "res://assets/audio/sfx/vehicle_loss_laugh.wav",
       "bus": "SFX",
       "volume_db": 0.0,
       "max_distance": 0.0,
@@ -423,14 +423,14 @@
       "loop": true
     },
     "voice_match_start": {
-      "path": "res://assets/audio/voice/voice_match_start.wav",
+      "path": "res://assets/audio/sfx/ui_deploy.wav",
       "bus": "Voice",
       "volume_db": 0.0,
       "max_distance": 0.0,
       "loop": false
     },
     "voice_flag_stolen": {
-      "path": "res://assets/audio/voice/voice_flag_stolen.wav",
+      "path": "res://assets/audio/sfx/flag_pickup.wav",
       "bus": "Voice",
       "volume_db": 0.0,
       "max_distance": 0.0,
@@ -451,14 +451,14 @@
       "loop": false
     },
     "voice_flag_scored": {
-      "path": "res://assets/audio/voice/voice_flag_scored.wav",
+      "path": "res://assets/audio/sfx/flag_score.wav",
       "bus": "Voice",
       "volume_db": 0.0,
       "max_distance": 0.0,
       "loop": false
     },
     "voice_radar_captured": {
-      "path": "res://assets/audio/voice/voice_radar_captured.wav",
+      "path": "res://assets/audio/sfx/capture_complete.wav",
       "bus": "Voice",
       "volume_db": 0.0,
       "max_distance": 0.0,
@@ -472,7 +472,7 @@
       "loop": false
     },
     "voice_tower_captured": {
-      "path": "res://assets/audio/voice/voice_tower_captured.wav",
+      "path": "res://assets/audio/sfx/capture_complete.wav",
       "bus": "Voice",
       "volume_db": 0.0,
       "max_distance": 0.0,
@@ -486,7 +486,7 @@
       "loop": false
     },
     "voice_low_fuel": {
-      "path": "res://assets/audio/voice/voice_low_fuel.wav",
+      "path": "res://assets/audio/sfx/aa_lock_beep.wav",
       "bus": "Voice",
       "volume_db": 0.0,
       "max_distance": 0.0,
@@ -500,21 +500,21 @@
       "loop": false
     },
     "voice_victory": {
-      "path": "res://assets/audio/voice/voice_victory.wav",
+      "path": "res://assets/audio/sfx/flag_score.wav",
       "bus": "Voice",
       "volume_db": 0.0,
       "max_distance": 0.0,
       "loop": false
     },
     "voice_defeat": {
-      "path": "res://assets/audio/voice/voice_defeat.wav",
+      "path": "res://assets/audio/sfx/vehicle_loss_laugh.wav",
       "bus": "Voice",
       "volume_db": 0.0,
       "max_distance": 0.0,
       "loop": false
     },
     "voice_flag_building_destroyed": {
-      "path": "res://assets/audio/voice/voice_flag_building_destroyed.wav",
+      "path": "res://assets/audio/sfx/explosion_large.wav",
       "bus": "Voice",
       "volume_db": 0.0,
       "max_distance": 0.0,
@@ -535,17 +535,143 @@
       "loop": true
     },
     "turret_lock": {
-      "path": "res://assets/audio/sfx/turret_lock.wav",
+      "path": "res://assets/audio/sfx/aa_lock_beep.wav",
       "bus": "SFX",
       "volume_db": -3.0,
       "max_distance": 80.0,
       "loop": false
     },
     "driver_bailout": {
-      "path": "res://assets/audio/sfx/driver_bailout.wav",
+      "path": "res://assets/audio/sfx/bailout.wav",
       "bus": "SFX",
       "volume_db": -2.0,
       "max_distance": 50.0,
+      "loop": false
+    },
+    "heli_autocannon_fire": {
+      "path": "res://assets/audio/sfx/mg_fire.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "heli_missile_fire": {
+      "path": "res://assets/audio/sfx/missile_launch.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "mine_explode": {
+      "path": "res://assets/audio/sfx/explosion_large.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "unit_destroy_small": {
+      "path": "res://assets/audio/sfx/explosion_small.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "unit_destroy_large": {
+      "path": "res://assets/audio/sfx/explosion_large.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "structure_destroy": {
+      "path": "res://assets/audio/sfx/explosion_large.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "vault_door_breach": {
+      "path": "res://assets/audio/sfx/explosion_large.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "command_core_destroy": {
+      "path": "res://assets/audio/sfx/explosion_large.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "flag_pickup": {
+      "path": "res://assets/audio/sfx/flag_pickup.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "flag_drop": {
+      "path": "res://assets/audio/sfx/ui_back.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "flag_return": {
+      "path": "res://assets/audio/sfx/capture_complete.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "flag_score": {
+      "path": "res://assets/audio/sfx/flag_score.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "ui_hover": {
+      "path": "res://assets/audio/sfx/ui_hover.wav",
+      "bus": "UI",
+      "volume_db": -3.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "ui_vehicle_deploy": {
+      "path": "res://assets/audio/sfx/ui_deploy.wav",
+      "bus": "UI",
+      "volume_db": -3.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "ui_back": {
+      "path": "res://assets/audio/sfx/ui_back.wav",
+      "bus": "UI",
+      "volume_db": -3.0,
+      "max_distance": 0.0,
+      "loop": false
+    },
+    "heli_rotor_loop": {
+      "path": "res://assets/audio/sfx/heli_rotor_loop.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": true
+    },
+    "capture_tick": {
+      "path": "res://assets/audio/sfx/capture_tick.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
+      "loop": false
+    },
+    "capture_complete": {
+      "path": "res://assets/audio/sfx/capture_complete.wav",
+      "bus": "SFX",
+      "volume_db": -3.0,
+      "max_distance": 75.0,
       "loop": false
     }
   }

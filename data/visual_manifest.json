@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "description": "Maps logical unit and structure keys to stylized low-poly .tscn scenes with automatic .glb override priority.",
+  "entries": {
+    "jeep": {
+      "glb_override": "res://assets/models/vehicles/jeep.glb",
+      "scene_path": "res://assets/models/vehicles/jeep.tscn"
+    },
+    "tank": {
+      "glb_override": "res://assets/models/vehicles/tank.glb",
+      "scene_path": "res://assets/models/vehicles/tank.tscn"
+    },
+    "asv": {
+      "glb_override": "res://assets/models/vehicles/asv.glb",
+      "scene_path": "res://assets/models/vehicles/asv.tscn"
+    },
+    "helicopter": {
+      "glb_override": "res://assets/models/vehicles/helicopter.glb",
+      "scene_path": "res://assets/models/vehicles/helicopter.tscn"
+    },
+    "flag_building": {
+      "glb_override": "res://assets/models/structures/flag_building.glb",
+      "scene_path": "res://assets/models/structures/flag_building.tscn"
+    },
+    "turret_ground": {
+      "glb_override": "res://assets/models/structures/turret_base.glb",
+      "scene_path": "res://assets/models/structures/turret_base.tscn"
+    },
+    "turret_aa": {
+      "glb_override": "res://assets/models/structures/turret_base.glb",
+      "scene_path": "res://assets/models/structures/turret_base.tscn"
+    },
+    "radar_node": {
+      "glb_override": "res://assets/models/structures/radar_node.glb",
+      "scene_path": "res://assets/models/structures/radar_node.tscn"
+    }
+  }
+}

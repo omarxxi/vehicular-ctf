@@ -38,6 +38,33 @@ func set_in_water(floating: bool) -> void:
 			pontoon.visible = is_in_water
 
 
+func _rebuild_visual_root() -> void:
+	super._rebuild_visual_root()
+	var visual_root: Node3D = get_node_or_null("VisualRoot") as Node3D
+	if visual_root != null:
+		_ensure_water_pontoon_visual(visual_root)
+
+
+func _ensure_water_pontoon_visual(visual_root: Node3D) -> void:
+	if visual_root == null or visual_root.get_node_or_null("WaterPontoonVisual") != null:
+		return
+	var pontoon_root := Node3D.new()
+	pontoon_root.name = "WaterPontoonVisual"
+	pontoon_root.visible = is_in_water
+	var pontoon_mat := StandardMaterial3D.new()
+	pontoon_mat.albedo_color = Color(0.95, 0.72, 0.18, 1.0)
+	pontoon_mat.roughness = 0.55
+	for side_x: float in [-1.18, 1.18]:
+		var pod := MeshInstance3D.new()
+		var pod_box := BoxMesh.new()
+		pod_box.size = Vector3(0.42, 0.36, 3.3)
+		pod.mesh = pod_box
+		pod.position = Vector3(side_x, -0.22, 0.0)
+		pod.material_override = pontoon_mat
+		pontoon_root.add_child(pod)
+	visual_root.add_child(pontoon_root)
+
+
 func get_effective_max_speed() -> float:
 	var base_speed: float = stats.speed if stats != null else 24.0
 	var mult: float = 1.0

@@ -100,10 +100,26 @@ func apply_time_of_day(preset: StringName) -> void:
 				sky_mat.ground_bottom_color = Color(0.12, 0.16, 0.19, 1.0)
 				sky_mat.ground_horizon_color = Color(0.14, 0.18, 0.21, 1.0)
 
+	# ACES Filmic tonemapping & balanced sky contrast so vehicles pop cleanly against terrain
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.tonemap_exposure = 1.06
+	environment.tonemap_white = 6.0
+
 	# Keep heavy GI / volumetric fog strictly OFF
 	environment.sdfgi_enabled = false
 	environment.volumetric_fog_enabled = false
 	_sync_registered_lights()
+
+
+func apply_biome_atmosphere(biome: StringName) -> void:
+	if environment == null:
+		return
+	if current_time_of_day == PRESET_NIGHT:
+		environment.fog_light_color = Color(0.07, 0.11, 0.18, 1.0)
+	elif biome == &"desert":
+		environment.fog_light_color = Color(0.46, 0.37, 0.27, 1.0) if current_time_of_day == PRESET_DAY else Color(0.32, 0.22, 0.18, 1.0)
+	else:
+		environment.fog_light_color = Color(0.20, 0.28, 0.34, 1.0) if current_time_of_day == PRESET_DAY else Color(0.18, 0.17, 0.24, 1.0)
 
 
 func apply_quality_tier(tier: String, ssr_enabled: bool = false) -> void:
