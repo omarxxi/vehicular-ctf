@@ -116,27 +116,30 @@ func _test_terrain_shader_and_canyon_scatter() -> void:
 	var shader_res: Resource = load("res://src/maps/terrain_detail.gdshader")
 	_assert(shader_res is Shader, "terrain_detail.gdshader loads as Shader")
 
-	var reg := DataRegistry.new()
-	reg._ready()
-	var map_data: DataTypes.MapData = reg.get_map_data(&"map_02_canyon_run")
-	_assert(map_data != null, "DataRegistry loads map_02_canyon_run")
-	if map_data != null:
-		var mb := MapBuilder.new()
-		var root: Node3D = mb.build_from_map_data(map_data)
-		_assert(root != null, "MapBuilder builds map_02_canyon_run cleanly")
-		var scatter: Node = root.get_node_or_null("EnvironmentScatter") if root != null else null
-		_assert(scatter != null and scatter.get_child_count() > 0, "EnvironmentScatter spawns decorative props on map_02_canyon_run")
-		if scatter != null:
-			_assert(scatter.get_child_count() <= 36, "EnvironmentScatter capped at <= 36 props for 180 FPS budget")
-			var has_collider: bool = false
-			var has_shadow_caster: bool = false
-			for prop: Node in scatter.get_children():
-				for ch: Node in prop.get_children():
-					if ch is CollisionObject3D or ch is CollisionShape3D:
-						has_collider = true
-					if ch is GeometryInstance3D and (ch as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-						has_shadow_caster = true
-			_assert(not has_collider, "EnvironmentScatter props are strictly non-blocking (zero colliders)")
-			_assert(not has_shadow_caster, "EnvironmentScatter props have cast_shadow = OFF")
-		mb.free()
-	reg.free()
+	var reg_script: Script = load("res://src/autoload/data_registry.gd")
+	var reg: Node = reg_script.new() if reg_script != null else null
+	_assert(reg != null, "DataRegistry script instantiates cleanly")
+	if reg != null:
+		reg.call("_ready")
+		var map_data: DataTypes.MapData = reg.call("get_map_data", &"map_02_canyon_run") as DataTypes.MapData
+		_assert(map_data != null, "DataRegistry loads map_02_canyon_run")
+		if map_data != null:
+			var mb := MapBuilder.new()
+			var root: Node3D = mb.build_from_map_data(map_data)
+			_assert(root != null, "MapBuilder builds map_02_canyon_run cleanly")
+			var scatter: Node = root.get_node_or_null("EnvironmentScatter") if root != null else null
+			_assert(scatter != null and scatter.get_child_count() > 0, "EnvironmentScatter spawns decorative props on map_02_canyon_run")
+			if scatter != null:
+				_assert(scatter.get_child_count() <= 36, "EnvironmentScatter capped at <= 36 props for 180 FPS budget")
+				var has_collider: bool = false
+				var has_shadow_caster: bool = false
+				for prop: Node in scatter.get_children():
+					for ch: Node in prop.get_children():
+						if ch is CollisionObject3D or ch is CollisionShape3D:
+							has_collider = true
+						if ch is GeometryInstance3D and (ch as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+							has_shadow_caster = true
+				_assert(not has_collider, "EnvironmentScatter props are strictly non-blocking (zero colliders)")
+				_assert(not has_shadow_caster, "EnvironmentScatter props have cast_shadow = OFF")
+			mb.free()
+		reg.free()
