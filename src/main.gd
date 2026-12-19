@@ -6,8 +6,8 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.4.2"
-const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
+const APP_VERSION_TAG: String = "v0.5.0"
+const TACTICAL_THEME_PATH: String = "res://ui/themes/master_tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
 const DEFAULT_TIME_LIMIT_SEC: float = 600.0
@@ -91,6 +91,7 @@ func _ready() -> void:
 	VehicleInput.ensure_actions_registered(true)
 	SettingsManager.load_settings()
 	SettingsManager.on_video_quality_changed = _on_video_quality_changed
+	SettingsManager.on_portrait_mode_changed = _on_portrait_mode_changed
 	_apply_boot_shadow_quality()
 	if ResourceLoader.exists(TACTICAL_THEME_PATH):
 		_tactical_theme = load(TACTICAL_THEME_PATH)
@@ -200,6 +201,13 @@ func _on_video_quality_changed(quality_tier: String, ssr_enabled: bool) -> void:
 		var veh: Variant = _active_vehicles[tid]
 		if veh is VehicleBase and is_instance_valid(veh):
 			(veh as VehicleBase).configure_headlight_for_vehicle(quality_tier)
+
+
+func _on_portrait_mode_changed(new_mode: String) -> void:
+	for p_idx: Variant in _player_huds.keys():
+		var hud: MatchHUD = _player_huds[p_idx] as MatchHUD
+		if hud != null and is_instance_valid(hud):
+			hud.set_portrait_mode(new_mode)
 
 
 func _physics_process(delta: float) -> void:
@@ -919,6 +927,8 @@ func _tick_ui_and_minimap() -> void:
 			var horiz_speed: float = Vector2(vehicle.velocity.x, vehicle.velocity.z).length()
 			var max_spd: float = vehicle.stats.speed if vehicle.stats != null else 28.0
 			hud.update_speed(horiz_speed, max_spd)
+			var w_sum: String = vehicle.stats.weapon_summary if (vehicle.stats != null and vehicle.stats.weapon_summary != "") else str(vehicle.vehicle_id).to_upper()
+			hud.update_vehicle_portrait_meta(vehicle.vehicle_id, vehicle.armor_percent, w_sum)
 			# Point directional indicator toward enemy Flag Building (if intact) or exposed enemy Flag
 			var enemy_team: int = DataTypes.TEAM_RED if team_id == DataTypes.TEAM_BLUE else DataTypes.TEAM_BLUE
 			var enemy_flag: FlagController = map_builder.flags.get(enemy_team, null) if map_builder != null else null

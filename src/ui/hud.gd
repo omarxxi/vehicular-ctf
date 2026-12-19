@@ -10,7 +10,7 @@ extends Control
 signal low_fuel_warning_triggered(fuel_ratio: float)
 signal hud_visibility_changed(is_visible: bool)
 
-const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
+const TACTICAL_THEME_PATH: String = "res://ui/themes/master_tactical_theme.tres"
 const LOW_FUEL_THRESHOLD: float = 0.25
 const DEFAULT_SCORE_LIMIT: int = 3
 const DEFAULT_MATCH_TIME_SEC: float = 600.0
@@ -85,6 +85,15 @@ var _perf_map_id: String = "unknown"
 var _perf_time_of_day: String = "day"
 var _perf_weather: String = "clear"
 
+var _active_hud_skin_id: String = "tactical_mgs1"
+var _portrait_widget: VehiclePortraitWidget = null
+var _armor_weapon_label: Label = null
+var _notice_label: Label = null
+var _notice_timer: float = 0.0
+var _active_vehicle_id: StringName = &"tank"
+var _armor_percent_int: int = 35
+var _weapon_summary_text: String = "CANNON / COAX"
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -93,6 +102,13 @@ func _ready() -> void:
 		theme = load(TACTICAL_THEME_PATH)
 	_ensure_ui_built()
 	_connect_game_events()
+	var pm: Node = get_node_or_null("/root/ProfileManager") if is_inside_tree() else null
+	if pm != null and pm.has_method("get_active_hud_skin_id"):
+		apply_hud_skin(str(pm.call("get_active_hud_skin_id")))
+		if pm.has_signal(&"hud_skin_changed") and not pm.is_connected(&"hud_skin_changed", apply_hud_skin):
+			pm.connect(&"hud_skin_changed", apply_hud_skin)
+	else:
+		apply_hud_skin("tactical_mgs1")
 	_refresh_all_widgets()
 
 
@@ -101,11 +117,53 @@ func _process(delta: float) -> void:
 		_low_fuel_blink_timer += delta * 6.0
 		var alpha: float = 0.40 + 0.60 * absf(sin(_low_fuel_blink_timer))
 		_low_fuel_label.modulate = Color(1.0, 1.0, 1.0, alpha)
+	if _notice_timer > 0.0 and _notice_label != null:
+		_notice_timer = maxf(0.0, _notice_timer - delta)
+		if _notice_timer <= 0.0:
+			_notice_label.visible = false
 	if _perf_visible and _perf_panel != null and _perf_panel.visible:
 		_perf_refresh_accum += delta
 		if _perf_refresh_accum >= 0.15:
 			_perf_refresh_accum = 0.0
 			_refresh_perf_overlay(delta)
+
+
+func apply_hud_skin(skin_id: String) -> void:
+	_active_hud_skin_id = skin_id if skin_id != "" else "tactical_mgs1"
+	theme = HudSkinManager.build_theme_for_skin(_active_hud_skin_id)
+	if _portrait_widget != null:
+		_portrait_widget.set_accent_color(HudSkinManager.get_accent_color(_active_hud_skin_id))
+
+
+func get_active_hud_skin_id() -> String:
+	return _active_hud_skin_id
+
+
+func set_portrait_mode(mode: String) -> void:
+	if _portrait_widget != null:
+		_portrait_widget.set_portrait_mode(mode)
+
+
+func get_portrait_widget() -> VehiclePortraitWidget:
+	return _portrait_widget
+
+
+func show_hud_notice(text: String, duration_sec: float = 4.0) -> void:
+	if _notice_label == null:
+		return
+	_notice_label.text = text
+	_notice_label.visible = true
+	_notice_timer = maxf(0.5, duration_sec)
+
+
+func update_vehicle_portrait_meta(p_vehicle_id: StringName, armor_percent: float, weapon_summary: String) -> void:
+	_active_vehicle_id = p_vehicle_id
+	_armor_percent_int = int(roundf(clampf(armor_percent, 0.0, 1.0) * 100.0))
+	_weapon_summary_text = weapon_summary.to_upper() if weapon_summary != "" else "STANDARD ARMAMENT"
+	if _portrait_widget != null:
+		_portrait_widget.set_vehicle_state(_active_vehicle_id, team_id, float(_hp) / float(maxi(1, _hp_max)))
+	if _armor_weapon_label != null:
+		_armor_weapon_label.text = "ARMOR: %d%%  |  %s" % [_armor_percent_int, _weapon_summary_text]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -437,11 +495,34 @@ func _ensure_ui_built() -> void:
 		_minimap_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rail_vbox.add_child(_minimap_holder)
 
-	# Active Unit Card
+	# Active Unit Card (Dota 2-style Portrait + Stats Cluster)
 	_vehicle_label = Label.new()
 	_vehicle_label.add_theme_font_size_override("font_size", 14)
 	_vehicle_label.add_theme_color_override("font_color", COLOR_BLUE_TEAM if team_id == DataTypes.TEAM_BLUE else COLOR_RED_TEAM)
 	rail_vbox.add_child(_vehicle_label)
+
+	_portrait_widget = VehiclePortraitWidget.new()
+	_portrait_widget.name = &"VehiclePortraitWidget"
+	_portrait_widget.team_id = team_id
+	_portrait_widget.auto_fallback_triggered.connect(func(msg: String) -> void:
+		show_hud_notice(msg, 4.5)
+	)
+	rail_vbox.add_child(_portrait_widget)
+
+	_armor_weapon_label = Label.new()
+	_armor_weapon_label.name = &"ArmorWeaponLabel"
+	_armor_weapon_label.text = "ARMOR: 35%  |  CANNON / COAX"
+	_armor_weapon_label.add_theme_font_size_override("font_size", 10)
+	_armor_weapon_label.add_theme_color_override("font_color", Color(0.76, 0.84, 0.90, 1.0))
+	rail_vbox.add_child(_armor_weapon_label)
+
+	_notice_label = Label.new()
+	_notice_label.name = &"HudPerformanceNotice"
+	_notice_label.visible = false
+	_notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice_label.add_theme_font_size_override("font_size", 10)
+	_notice_label.add_theme_color_override("font_color", Color(0.96, 0.78, 0.24, 1.0))
+	rail_vbox.add_child(_notice_label)
 
 	var hp_row := HBoxContainer.new()
 	rail_vbox.add_child(hp_row)
@@ -587,6 +668,8 @@ func _refresh_vehicle_widgets() -> void:
 		_ammo_primary_label.text = "PRI: %d/%d" % [_ammo_primary, maxi(_ammo_primary_max, _ammo_primary)]
 	if _ammo_secondary_label != null:
 		_ammo_secondary_label.text = "SEC: %d/%d" % [_ammo_secondary, maxi(_ammo_secondary_max, _ammo_secondary)]
+	if _portrait_widget != null:
+		_portrait_widget.set_vehicle_state(_active_vehicle_id, team_id, float(_hp) / float(maxi(1, _hp_max)))
 
 
 func _refresh_objectives() -> void:

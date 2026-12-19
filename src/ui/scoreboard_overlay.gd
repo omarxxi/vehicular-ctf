@@ -3,7 +3,7 @@ extends Control
 ## In-match Tab / View-button tactical scoreboard overlay showing live Blue vs Red
 ## Captures, Kills, Structures Destroyed, Objective Holds, Deaths, and Score.
 
-const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
+const TACTICAL_THEME_PATH: String = "res://ui/themes/master_tactical_theme.tres"
 
 var _blue_row_label: Label = null
 var _red_row_label: Label = null

@@ -9,7 +9,7 @@ signal vehicle_selected(player_id: int, team_id: int, vehicle_id: StringName)
 signal bay_opened(player_id: int, team_id: int)
 signal bay_closed(player_id: int, team_id: int)
 
-const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
+const TACTICAL_THEME_PATH: String = "res://ui/themes/master_tactical_theme.tres"
 const MVP_ROSTER_ORDER: Array[StringName] = [&"jeep", &"tank", &"asv", &"helicopter"]
 
 const SPECIAL_TRAITS: Dictionary = {

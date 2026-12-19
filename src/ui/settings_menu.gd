@@ -5,7 +5,7 @@ extends Control
 
 signal closed
 
-const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
+const TACTICAL_THEME_PATH: String = "res://ui/themes/master_tactical_theme.tres"
 
 var _active_tab: StringName = &"CONTROLS"
 var _controls_subtab: StringName = &"KEYBOARD"
@@ -388,6 +388,67 @@ func _build_video_tab() -> void:
 		SettingsManager.save_settings()
 	)
 	ssr_row.add_child(ssr_chk)
+
+	# HUD Portrait Mode selector (AUTO / 3D LIVE / 2D PAPERDOLL)
+	var port_row := HBoxContainer.new()
+	_content_container.add_child(port_row)
+	var port_lbl := Label.new()
+	port_lbl.text = "HUD VEHICLE PORTRAIT MODE (AUTO FALLBACK <55 FPS)"
+	port_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	port_row.add_child(port_lbl)
+	var port_opt := OptionButton.new()
+	port_opt.name = &"PortraitModeOption"
+	port_opt.custom_minimum_size = Vector2(240.0, 34.0)
+	for pm_str: String in SettingsManager.PORTRAIT_MODES:
+		port_opt.add_item(pm_str)
+	port_opt.selected = SettingsManager.portrait_mode_index
+	port_opt.item_selected.connect(func(idx: int) -> void:
+		SettingsManager.portrait_mode_index = idx
+		SettingsManager.notify_portrait_mode_changed()
+		SettingsManager.save_settings()
+	)
+	port_row.add_child(port_opt)
+
+	# Swappable HUD Skin selector with live preview swatch & unlock badges
+	var skin_row := HBoxContainer.new()
+	_content_container.add_child(skin_row)
+	var skin_lbl := Label.new()
+	skin_lbl.text = "HUD SKIN (SWAPPABLE 9-SLICE THEME)"
+	skin_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skin_row.add_child(skin_lbl)
+
+	var preview_swatch := ColorRect.new()
+	preview_swatch.name = &"HudSkinPreviewSwatch"
+	preview_swatch.custom_minimum_size = Vector2(32.0, 32.0)
+	skin_row.add_child(preview_swatch)
+
+	var skin_opt := OptionButton.new()
+	skin_opt.name = &"HudSkinOption"
+	skin_opt.custom_minimum_size = Vector2(280.0, 34.0)
+	var pm: Node = get_node_or_null("/root/ProfileManager") if is_inside_tree() else null
+	var all_skins: Array = HudSkinManager.get_all_skins()
+	var active_skin: String = str(pm.call("get_active_hud_skin_id")) if (pm != null and pm.has_method("get_active_hud_skin_id")) else "tactical_mgs1"
+	var sel_idx: int = 0
+	for i: int in range(all_skins.size()):
+		var sk: Dictionary = all_skins[i]
+		var sid: String = str(sk.get("id", "tactical_mgs1"))
+		var unlocked: bool = bool(pm.call("is_hud_skin_unlocked", sid)) if (pm != null and pm.has_method("is_hud_skin_unlocked")) else (sid == "tactical_mgs1")
+		var lock_txt: String = "" if unlocked else (" [LOCKED: %s]" % str(sk.get("unlock_label", "LOCKED")))
+		skin_opt.add_item(str(sk.get("display_name", sid)).to_upper() + lock_txt)
+		skin_opt.set_item_metadata(i, sid)
+		skin_opt.set_item_disabled(i, not unlocked)
+		if sid == active_skin:
+			sel_idx = i
+	if skin_opt.item_count > 0:
+		skin_opt.select(sel_idx)
+	preview_swatch.color = HudSkinManager.get_accent_color(active_skin)
+	skin_opt.item_selected.connect(func(idx: int) -> void:
+		var chosen_id: String = str(skin_opt.get_item_metadata(idx))
+		preview_swatch.color = HudSkinManager.get_accent_color(chosen_id)
+		if pm != null and pm.has_method("set_active_hud_skin"):
+			pm.call("set_active_hud_skin", chosen_id)
+	)
+	skin_row.add_child(skin_opt)
 
 
 func _build_sound_tab() -> void:

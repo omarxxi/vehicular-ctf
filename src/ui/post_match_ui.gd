@@ -6,7 +6,7 @@ extends Control
 signal rematch_requested
 signal main_menu_requested
 
-const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
+const TACTICAL_THEME_PATH: String = "res://ui/themes/master_tactical_theme.tres"
 
 var _title_label: Label = null
 var _score_label: Label = null

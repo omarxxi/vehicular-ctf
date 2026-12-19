@@ -5,6 +5,7 @@ extends Node
 signal profile_updated
 signal rank_promoted(new_rank_index: int, new_rank_title: String)
 signal achievement_unlocked(achievement_id: String, definition: Dictionary)
+signal hud_skin_changed(skin_id: String)
 
 const SCHEMA_VERSION: int = 1
 const DEFAULT_PROFILE_PATH: String = "user://profile.json"
@@ -17,6 +18,7 @@ var progression_config: Dictionary = {}
 var trials_config: Dictionary = {}
 var profile_data: Dictionary = {}
 var achievement_service: AchievementService = null
+var dev_unlock_all_hud_skins: bool = false
 
 
 func _ready() -> void:
@@ -62,6 +64,9 @@ func build_default_profile() -> Dictionary:
 		"unlocked_camos": ["default"],
 		"unlocked_flairs": ["standard_command"],
 		"unlocked_emblems": ["tactical_crimson"],
+		"unlocked_hud_skins": ["tactical_mgs1"],
+		"active_hud_skin": "tactical_mgs1",
+		"won_maps": [],
 		"equipped_camos": equipped_camos,
 		"equipped_sidegrades": equipped_sidegrades,
 		"equipped_flair": "standard_command",
@@ -130,7 +135,7 @@ func migrate_profile(raw: Dictionary) -> Dictionary:
 					"level": compute_vehicle_level_for_xp(vxp),
 				}
 
-	for arr_key: String in ["unlocked_camos", "unlocked_flairs", "unlocked_emblems", "achievements"]:
+	for arr_key: String in ["unlocked_camos", "unlocked_flairs", "unlocked_emblems", "unlocked_hud_skins", "won_maps", "achievements"]:
 		var raw_arr: Variant = raw.get(arr_key, [])
 		if raw_arr is Array:
 			var merged: Array = base[arr_key].duplicate()
@@ -139,6 +144,8 @@ func migrate_profile(raw: Dictionary) -> Dictionary:
 				if s != "" and not merged.has(s):
 					merged.append(s)
 			base[arr_key] = merged
+
+	base["active_hud_skin"] = str(raw.get("active_hud_skin", "tactical_mgs1"))
 
 	for map_key: String in ["equipped_camos", "equipped_sidegrades"]:
 		var raw_map: Variant = raw.get(map_key, {})
@@ -356,13 +363,19 @@ func record_match_result(match_summary: Dictionary) -> Dictionary:
 	stats["objective_holds"] = int(stats.get("objective_holds", 0)) + maxi(0, int(match_summary.get("objective_holds", 0)))
 	stats["deaths"] = int(stats.get("deaths", 0)) + maxi(0, int(match_summary.get("deaths", 0)))
 	stats["matches_played"] = int(stats.get("matches_played", 0)) + 1
+	var map_id: String = str(match_summary.get("map_id", ""))
 	if bool(match_summary.get("won", false)):
 		stats["wins"] = int(stats.get("wins", 0)) + 1
+		if map_id != "":
+			var won_arr: Array = profile_data.get("won_maps", [])
+			if not won_arr.has(map_id):
+				won_arr.append(map_id)
+				profile_data["won_maps"] = won_arr
 
+	var old_skins: Array = (profile_data.get("unlocked_hud_skins", []) as Array).duplicate()
 	_sync_rank_and_unlocks()
 
 	# Record local leaderboard entry per map
-	var map_id: String = str(match_summary.get("map_id", ""))
 	if map_id != "":
 		record_leaderboard_entry(map_id, {
 			"score": int(match_summary.get("score", gained_xp)),
@@ -389,6 +402,9 @@ func record_match_result(match_summary: Dictionary) -> Dictionary:
 	for e: Variant in profile_data.get("unlocked_emblems", []):
 		if not old_emblems.has(e):
 			new_unlocks.append("SKULL EMBLEM: %s" % str(e).replace("_", " ").to_upper())
+	for sk: Variant in profile_data.get("unlocked_hud_skins", []):
+		if not old_skins.has(sk):
+			new_unlocks.append("HUD SKIN: %s" % str(sk).replace("_", " ").to_upper())
 	for vp: String in vehicle_promotions:
 		new_unlocks.append("MASTERY: %s" % vp)
 	for ach_id: String in new_achievements:
@@ -452,6 +468,88 @@ func _sync_rank_and_unlocks() -> void:
 			var eid: String = str((emb_v as Dictionary).get("id", ""))
 			if r_idx >= int((emb_v as Dictionary).get("unlock_rank", 0)) and not profile_data["unlocked_emblems"].has(eid):
 				profile_data["unlocked_emblems"].append(eid)
+
+	# HUD Skin unlock checks (non-gacha, rank & biome-mastery driven)
+	var unlocked_skins: Array = profile_data.get("unlocked_hud_skins", ["tactical_mgs1"])
+	if not unlocked_skins.has("tactical_mgs1"):
+		unlocked_skins.append("tactical_mgs1")
+	if r_idx >= 2 and not unlocked_skins.has("olive_field"):
+		unlocked_skins.append("olive_field")
+	if has_won_all_desert_maps():
+		if not unlocked_skins.has("desert_steel"):
+			unlocked_skins.append("desert_steel")
+		if achievement_service != null:
+			achievement_service.unlock(self, "ach_desert_veteran")
+	profile_data["unlocked_hud_skins"] = unlocked_skins
+
+
+func get_desert_biome_map_ids() -> Array[String]:
+	var result: Array[String] = []
+	var dir: DirAccess = DirAccess.open("res://data/maps")
+	if dir != null:
+		dir.list_dir_begin()
+		var fname: String = dir.get_next()
+		while fname != "":
+			if not dir.current_is_dir() and fname.ends_with(".json"):
+				var d: Dictionary = _read_json_dict("res://data/maps/" + fname)
+				if str(d.get("biome", "")).to_lower() == "desert":
+					var mid: String = str(d.get("map_id", fname.get_basename()))
+					if mid != "" and not result.has(mid):
+						result.append(mid)
+			fname = dir.get_next()
+		dir.list_dir_end()
+	result.sort()
+	return result
+
+
+func has_won_all_desert_maps() -> bool:
+	var desert_maps: Array[String] = get_desert_biome_map_ids()
+	if desert_maps.is_empty():
+		return false
+	var won: Array = profile_data.get("won_maps", [])
+	for mid: String in desert_maps:
+		if not won.has(mid):
+			return false
+	return true
+
+
+func record_map_win(map_id: String) -> void:
+	if map_id.is_empty():
+		return
+	var won: Array = profile_data.get("won_maps", [])
+	if not won.has(map_id):
+		won.append(map_id)
+		profile_data["won_maps"] = won
+	_sync_rank_and_unlocks()
+
+
+func get_all_hud_skins() -> Array:
+	return HudSkinManager.get_all_skins()
+
+
+func is_hud_skin_unlocked(skin_id: String) -> bool:
+	if dev_unlock_all_hud_skins:
+		return true
+	if skin_id == "tactical_mgs1":
+		return true
+	return (profile_data.get("unlocked_hud_skins", []) as Array).has(skin_id)
+
+
+func get_active_hud_skin_id() -> String:
+	var active_id: String = str(profile_data.get("active_hud_skin", "tactical_mgs1"))
+	if not is_hud_skin_unlocked(active_id):
+		return "tactical_mgs1"
+	return active_id
+
+
+func set_active_hud_skin(skin_id: String) -> bool:
+	if not is_hud_skin_unlocked(skin_id):
+		return false
+	profile_data["active_hud_skin"] = skin_id
+	save_profile()
+	hud_skin_changed.emit(skin_id)
+	profile_updated.emit()
+	return true
 
 
 # ------------------------------------------------------------------------------

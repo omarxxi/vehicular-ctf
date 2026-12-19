@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "policy": {
+    "cosmetic_only": true,
+    "gacha": false,
+    "fomo_timers": false,
+    "pck_loader_ready": true
+  },
+  "skins": [
+    {
+      "id": "tactical_mgs1",
+      "display_name": "Tactical MGS1 Default",
+      "theme_path": "res://ui/themes/master_tactical_theme.tres",
+      "frame_textures": {
+        "panel_9slice": "procedural://9slice/tactical_mgs1/panel",
+        "header_9slice": "procedural://9slice/tactical_mgs1/header"
+      },
+      "palette": {
+        "bg": [0.045, 0.060, 0.080, 0.92],
+        "border": [0.34, 0.86, 0.56, 0.85],
+        "corner": [0.95, 0.72, 0.22, 0.95],
+        "accent": [0.38, 0.90, 0.58, 1.0],
+        "text": [0.88, 0.94, 0.92, 1.0]
+      },
+      "accent_color": "#61E694",
+      "unlock_type": "default",
+      "unlock_req_id": "",
+      "unlock_label": "UNLOCKED BY DEFAULT",
+      "description": "Dark slate obsidian housing with phosphor radar-green framing and tactical amber highlights.",
+      "price_tier": "free"
+    },
+    {
+      "id": "olive_field",
+      "display_name": "Olive Field",
+      "theme_path": "res://ui/themes/master_tactical_theme.tres",
+      "frame_textures": {
+        "panel_9slice": "procedural://9slice/olive_field/panel",
+        "header_9slice": "procedural://9slice/olive_field/header"
+      },
+      "palette": {
+        "bg": [0.095, 0.115, 0.075, 0.93],
+        "border": [0.46, 0.52, 0.34, 0.90],
+        "corner": [0.82, 0.68, 0.32, 0.96],
+        "accent": [0.84, 0.70, 0.34, 1.0],
+        "text": [0.92, 0.92, 0.84, 1.0]
+      },
+      "accent_color": "#D6B357",
+      "unlock_type": "achievement",
+      "unlock_req_id": "rank_sergeant",
+      "unlock_label": "REACH SERGEANT RANK (1,000 XP)",
+      "description": "Military olive drab chassis with matte stencil borders and brushed brass tactical accents.",
+      "price_tier": "free"
+    },
+    {
+      "id": "desert_steel",
+      "display_name": "Desert Steel",
+      "theme_path": "res://ui/themes/master_tactical_theme.tres",
+      "frame_textures": {
+        "panel_9slice": "procedural://9slice/desert_steel/panel",
+        "header_9slice": "procedural://9slice/desert_steel/header"
+      },
+      "palette": {
+        "bg": [0.135, 0.115, 0.088, 0.93],
+        "border": [0.30, 0.32, 0.35, 0.95],
+        "corner": [0.88, 0.56, 0.20, 0.96],
+        "accent": [0.90, 0.60, 0.24, 1.0],
+        "text": [0.96, 0.92, 0.84, 1.0]
+      },
+      "accent_color": "#E6993D",
+      "unlock_type": "achievement",
+      "unlock_req_id": "ach_desert_veteran",
+      "unlock_label": "WIN ALL DESERT-BIOME MAPS",
+      "description": "Sand-tan weathered armor plating framed in dark gunmetal trim with warm ochre accents.",
+      "price_tier": "free"
+    }
+  ]
+}

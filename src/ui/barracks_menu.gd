@@ -7,7 +7,7 @@ extends Control
 signal closed
 signal trial_launch_requested(trial_id: String)
 
-const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
+const TACTICAL_THEME_PATH: String = "res://ui/themes/master_tactical_theme.tres"
 
 var _tabs: TabContainer = null
 var _profile_summary_label: Label = null

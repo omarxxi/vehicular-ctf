@@ -7,7 +7,7 @@ extends Control
 
 signal action_requested(action_id: StringName)
 
-const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
+const TACTICAL_THEME_PATH: String = "res://ui/themes/master_tactical_theme.tres"
 
 const MENU_ITEMS: Array[Dictionary] = [
 	{"id": &"play_1p", "label": "1P VS CPU", "desc": "DEPLOY SOLO AGAINST TACTICAL CPU COMMANDER — EARN XP, RANKS & MASTERY."},

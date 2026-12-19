@@ -194,6 +194,7 @@
     { "id": "ach_destroy_flag_bunker", "name": "Vault Breaker", "description": "Destroy an enemy 1200 HP Flag Building." },
     { "id": "ach_bridge_breaker", "name": "Combat Engineer", "description": "Destroy 3 enemy structures in a single match." },
     { "id": "ach_heli_mine_sweeper", "name": "Clear Skies", "description": "Destroy 10 enemy units across your career." },
+    { "id": "ach_desert_veteran", "name": "Desert Veteran", "description": "Win a match on every desert-biome map to unlock the Desert Steel HUD skin." },
     { "id": "ach_commander_general", "name": "Supreme Commander", "description": "Reach the permanent rank of Commander-General." }
   ]
 }

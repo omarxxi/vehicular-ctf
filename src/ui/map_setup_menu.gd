@@ -6,7 +6,7 @@ extends Control
 signal setup_confirmed(map_id: StringName, score_limit: int, time_limit_sec: float, allow_base_annihilation: bool)
 signal closed
 
-const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
+const TACTICAL_THEME_PATH: String = "res://ui/themes/master_tactical_theme.tres"
 const CAPTURE_LIMITS: Array[int] = [1, 3, 5]
 const MATCH_TIMERS_SEC: Array[float] = [300.0, 600.0, 900.0, 1200.0, 1800.0, 0.0]
 const MODE_SKIRMISH: StringName = &"skirmish"

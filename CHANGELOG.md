@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-19 — Option B: Unified Master Theme, Swappable 9-Slice HUD Skins, Dual-Mode 2D/3D Portrait & Art/Audio Pipeline
+
+### Added & Improved
+- **Unified Master Tactical Theme (`ui/themes/master_tactical_theme.tres`):**
+  - Created a single shared MGS1-inspired obsidian/amber/phosphor-green master `Theme` and applied it across all 9 UI scripts (Main Menu, Map Setup, Barracks, Settings, Pause, Post-Match, Scoreboard, Vehicle Bay Dossier, and Match HUD).
+- **Dota 2-Style Swappable HUD Skin Architecture (`data/hud_skins.json`, `src/ui/hud_skin_manager.gd`, `src/autoload/profile_manager.gd`, `src/ui/settings_menu.gd`):**
+  - Built a data-driven HUD skin manifest with 3 crisp procedural **9-slice `StyleBoxTexture`** starter skins (10px margins, `TILE_FIT`, zero blurry stretching at 1080p/1440p):
+    - `tactical_mgs1` (**Tactical MGS1 Default** — unlocked by default)
+    - `olive_field` (**Olive Field** — unlocked at **Sergeant** rank)
+    - `desert_steel` (**Desert Steel** — unlocked by winning all desert-biome maps, dynamically discovered from map metadata)
+  - Extended `ProfileManager` (`user://profile.json`) backward-compatibly with `unlocked_hud_skins`, `active_hud_skin`, `won_maps`, `dev_unlock_all_hud_skins` preview toggle, and post-`v1.0` cosmetic `.pck` loader (`HudSkinManager.load_cosmetic_skin_pck()`).
+  - Added live **HUD SKIN** selector with preview swatch and unlock condition badges in `Settings -> VIDEO`.
+- **Dual-Mode Vehicle Status Portrait Dashboard (`src/ui/vehicle_portrait_widget.gd`, `src/ui/hud.gd`, `src/ui/settings_manager.gd`):**
+  - Added a Dota 2-style vehicle status portrait cluster to `MatchHUD` showing active vehicle silhouette/model, dynamic HP damage shift (green → amber → red + cracked/scorched overlay layers), armor rating, weapons, ammo, and `km/h` speedometer.
+  - Implemented both **`3D LIVE`** (throttled compact `160x112` `SubViewport` turntable) and **`2D PAPERDOLL`** modes, plus **`AUTO`** mode (default) that monitors rolling FPS after a `3.0s` warmup (ignoring pauses) and automatically falls back to `2D PAPERDOLL` if `< 55 FPS` is sustained for `3.0s`, showing `"HUD portrait switched to 2D for performance"`.
+- **Art & Audio Pipeline Polish (`data/audio_manifest.json`, `docs/ASSET_PIPELINE.md`):**
+  - Added `turret_lock` and `driver_bailout` cues to `data/audio_manifest.json` and documented the clean-room `.glb` `VisualRoot`, `AudioManager` bus routing, and 9-slice HUD skin `.pck` pipeline in `docs/ASSET_PIPELINE.md`.
+- **Headless Tests (`tests/integration/test_m5_art_audio_ui_skins.gd`):**
+  - Verified unified master theme, 9-slice `StyleBoxTexture` generation, backward-compatible `ProfileManager` skin migration + Sergeant/desert-biome unlocks, `2D`/`3D`/`AUTO` portrait fallback logic, and `audio_manifest.json` completeness.
+
 ## [0.4.2] - 2026-12-19 — MGS1-Inspired Left-Vertical Main Menu, Sliding Sub-Menus & Extended Match Timers
 
 ### Added & Improved
