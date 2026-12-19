@@ -213,26 +213,46 @@ func _tint_visual_subtree(node: Node, tint_col: Color, blend: float, rough: floa
 		_tint_visual_subtree(child, tint_col, blend, rough, metal)
 
 
+const DEPLOY_FIRE_LOCKOUT_SEC: float = 0.25
+
+var _deploy_fire_lockout_timer: float = 0.0
+var _require_fire_release: bool = false
+
+
+func arm_deploy_fire_lockout(duration_sec: float = DEPLOY_FIRE_LOCKOUT_SEC) -> void:
+	_deploy_fire_lockout_timer = maxf(_deploy_fire_lockout_timer, maxf(0.0, duration_sec))
+	_require_fire_release = true
+
+
+func is_fire_locked_out() -> bool:
+	return _deploy_fire_lockout_timer > 0.0 or _require_fire_release
+
+
 func _physics_process(delta: float) -> void:
 	if is_destroyed or is_in_bay:
 		return
 
 	_primary_timer = maxf(0.0, _primary_timer - delta)
 	_secondary_timer = maxf(0.0, _secondary_timer - delta)
+	_deploy_fire_lockout_timer = maxf(0.0, _deploy_fire_lockout_timer - delta)
 
 	var move_input: Vector2 = _read_move_input()
 	var aim_dir: Vector3 = _read_aim_direction(delta)
 	var wants_primary: bool = _read_fire_primary()
 	var wants_secondary: bool = _read_fire_secondary()
 
+	if _require_fire_release and not wants_primary and not wants_secondary:
+		_require_fire_release = false
+
 	_update_fuel(delta, move_input)
 	_apply_movement(delta, move_input, aim_dir)
 	_check_deep_water_sinking(delta)
 
-	if wants_primary and _primary_timer <= 0.0:
-		try_fire_primary()
-	elif wants_secondary and _secondary_timer <= 0.0:
-		try_fire_secondary()
+	if not is_fire_locked_out():
+		if wants_primary and _primary_timer <= 0.0:
+			try_fire_primary()
+		elif wants_secondary and _secondary_timer <= 0.0:
+			try_fire_secondary()
 
 	if is_player_controlled:
 		var hl_act: StringName = VehicleInput.get_player_action_name(player_id, &"toggle_headlights")
@@ -305,7 +325,7 @@ func request_bailout() -> void:
 
 
 func try_fire_primary() -> bool:
-	if is_destroyed or is_in_bay or _primary_timer > 0.0:
+	if is_destroyed or is_in_bay or is_fire_locked_out() or _primary_timer > 0.0:
 		return false
 	if ammo_primary <= 0:
 		_primary_timer = primary_cooldown_sec
@@ -318,7 +338,7 @@ func try_fire_primary() -> bool:
 
 
 func try_fire_secondary() -> bool:
-	if is_destroyed or is_in_bay or _secondary_timer > 0.0:
+	if is_destroyed or is_in_bay or is_fire_locked_out() or _secondary_timer > 0.0:
 		return false
 	if ammo_secondary <= 0:
 		_secondary_timer = secondary_cooldown_sec
