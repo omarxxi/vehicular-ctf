@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-19 — Bay Fire Lockout, Pause Menu Z-Order & Two-Column Tactical Dossier Vehicle Bay
+
+### Fixed & Improved
+- **Bay Firing Suppression & `0.25s` Deploy Fire Lockout (`src/vehicles/vehicle_base.gd`, `src/main.gd`):**
+  - Locked human vehicles inside `is_in_bay = true` while `VehicleBayUI` is open so clicking bay controls never fires weapons or moves the vehicle.
+  - Added `arm_deploy_fire_lockout(0.25)` + button-release guard (`_require_fire_release`) on every newly deployed vehicle so clicking `DEPLOY VEHICLE` or pressing `Enter`/`LMB` never leaks a shot on frame 1.
+  - Added `_purge_projectiles_and_vfx()` on match start, reset, and bay deployment so zero stray projectiles ever appear at spawn.
+- **Pause Menu (`Esc`) Always Above Vehicle Bay (`src/main.gd`):**
+  - Enforced explicit `z_index` hierarchy (`VehicleBayUI: 20`, `ScoreboardOverlay: 40`, `PauseOverlay: 100`, `PostMatchUI: 110`, `MapSetup/Barracks: 140`, `SettingsMenu: 150`) plus `_pause_overlay.move_to_front()` on pause so `Esc` always opens `SYSTEM PAUSED` cleanly above the Vehicle Bay with zero click bleed-through.
+- **Two-Column Tactical Dossier Vehicle Bay (`src/ui/vehicle_bay_ui.gd`):**
+  - Overhauled `VehicleBayUI` into a military-industrial dark gunmetal two-column dashboard with amber hazard-stripe framing, procedural camo/team-tinted vehicle silhouette preview (`VehiclePreviewCanvas`), color-coded stat bars (`HP`, `ARMOR`, `SPD km/h`, `VISION`, `FUEL`), 2×2 unit card grid, tactical traits & `+/-` stat delta comparison panel, inline Camo/Sidegrade selectors, and prominent `DEPLOY VEHICLE [E / ENTER]` footer bar.
+- **Headless Tests (`tests/integration/test_m41_bay_input_pause_ui.gd`):**
+  - Added integration tests verifying bay fire suppression, `0.25s` + release deploy lockout, zero projectiles on match start, strict Pause/Settings `z_index` layering, and two-column Dossier UI structure.
+
 ## [0.4.0] - 2026-12-19 — Milestone 4: Non-Gacha / Non-FOMO Progression Suite
 
 ### Added

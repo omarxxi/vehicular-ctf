@@ -18,6 +18,7 @@ const TEST_SUITES: Array[String] = [
 	"res://tests/integration/test_m27_maps_elevation_ai.gd",
 	"res://tests/integration/test_m31_weather_night_jeep_perf.gd",
 	"res://tests/integration/test_m4_progression_suite.gd",
+	"res://tests/integration/test_m41_bay_input_pause_ui.gd",
 ]
 
 

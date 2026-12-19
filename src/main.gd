@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.4.0"
+const APP_VERSION_TAG: String = "v0.4.1"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -369,14 +369,28 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 
 		var bay_ui := VehicleBayUI.new()
 		bay_ui.name = StringName("Player%dBayUI" % (p_idx + 1))
+		bay_ui.z_index = 20
 		bay_ui.player_id = p_idx
 		bay_ui.team_id = team_id
 		bay_ui.forbidden_vehicle_id = _trial_forbidden_vehicle if p_idx == 0 else &""
 		bay_ui.custom_loadouts_enabled = _custom_loadouts_enabled
 		bay_ui.vehicle_selected.connect(_on_bay_vehicle_selected)
-		if not _is_split_screen:
-			bay_ui.bay_opened.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(false))
-			bay_ui.bay_closed.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(true))
+		bay_ui.bay_opened.connect(func(_pid: int, tid: int) -> void:
+			var v: VehicleBase = get_active_vehicle(tid)
+			if v != null:
+				v.is_in_bay = true
+				v.velocity = Vector3.ZERO
+			if not _is_split_screen:
+				hud.set_hud_visible(false)
+		)
+		bay_ui.bay_closed.connect(func(_pid: int, tid: int) -> void:
+			var v: VehicleBase = get_active_vehicle(tid)
+			if v != null:
+				v.is_in_bay = false
+				v.arm_deploy_fire_lockout(VehicleBase.DEPLOY_FIRE_LOCKOUT_SEC)
+			if not _is_split_screen:
+				hud.set_hud_visible(true)
+		)
 		hud_layer.add_child(bay_ui)
 		if _is_split_screen:
 			bay_ui.anchor_left = 0.0 if p_idx == 0 else 0.5
@@ -407,6 +421,7 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		_spawn_vehicle_for_team(DataTypes.TEAM_RED, 1, &"tank", true)
 	else:
 		_setup_cpu_bot()
+	_purge_projectiles_and_vfx()
 
 	_match_active = true
 	_set_overlay_visible(_launch_overlay, false)
@@ -454,6 +469,9 @@ func set_paused(paused: bool) -> void:
 		return
 	_is_paused = paused
 	_set_tree_paused(_is_paused)
+	if _is_paused and _pause_overlay != null:
+		_pause_overlay.z_index = 100
+		_pause_overlay.move_to_front()
 	_set_overlay_visible(_pause_overlay, _is_paused)
 	if not _is_paused and _settings_menu != null and _settings_menu.visible:
 		_settings_menu.close_settings()
@@ -540,8 +558,12 @@ func _spawn_vehicle_for_team(
 	vehicle.low_fuel_warned = false
 	vehicle.ammo_primary = vehicle.ammo_primary_max
 	vehicle.ammo_secondary = vehicle.ammo_secondary_max
-	vehicle.is_in_bay = false
+	var active_bay: VehicleBayUI = _player_bays.get(player_id, null) if is_human else null
+	var bay_currently_open: bool = active_bay != null and active_bay.is_bay_open()
+	vehicle.is_in_bay = bay_currently_open
 	vehicle.set_physics_process(true)
+	if is_human:
+		vehicle.arm_deploy_fire_lockout(VehicleBase.DEPLOY_FIRE_LOCKOUT_SEC)
 	vehicle.configure_headlight_for_vehicle(SettingsManager.get_quality_preset())
 	if lighting_manager != null and is_instance_valid(lighting_manager) and lighting_manager.current_time_of_day == LightingManager.PRESET_NIGHT:
 		vehicle.set_headlights(true)
@@ -626,8 +648,24 @@ func _instantiate_vehicle(vehicle_id: StringName) -> VehicleBase:
 func _on_bay_vehicle_selected(player_id: int, team_id: int, vehicle_id: StringName) -> void:
 	if not _match_active:
 		return
-	_spawn_vehicle_for_team(team_id, player_id, vehicle_id, true)
+	_purge_projectiles_and_vfx()
+	var spawned: VehicleBase = _spawn_vehicle_for_team(team_id, player_id, vehicle_id, true)
+	if spawned != null:
+		spawned.is_in_bay = false
+		spawned.arm_deploy_fire_lockout(VehicleBase.DEPLOY_FIRE_LOCKOUT_SEC)
 	_update_dynamic_music()
+
+
+func _purge_projectiles_and_vfx() -> void:
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		for proj: Node in tree.get_nodes_in_group("projectiles"):
+			if is_instance_valid(proj):
+				proj.queue_free()
+	if world_3d != null and is_instance_valid(world_3d):
+		for child: Node in world_3d.get_children():
+			if child is AutoFreeVFX and is_instance_valid(child):
+				child.queue_free()
 
 
 func _on_bot_vehicle_choice_requested(vehicle_id: StringName) -> void:
@@ -1105,6 +1143,7 @@ func _build_overlays() -> void:
 
 	_map_setup_menu = MapSetupMenu.new()
 	_map_setup_menu.name = &"MapSetupMenu"
+	_map_setup_menu.z_index = 140
 	_map_setup_menu.setup_confirmed.connect(func(map_id: StringName, limit: int, timer_s: float, annihilate: bool) -> void:
 		_selected_map_id = map_id
 		_score_limit = limit
@@ -1120,6 +1159,7 @@ func _build_overlays() -> void:
 
 	_barracks_menu = BarracksMenu.new()
 	_barracks_menu.name = &"BarracksMenu"
+	_barracks_menu.z_index = 140
 	_barracks_menu.trial_launch_requested.connect(start_solo_trial)
 	_barracks_menu.closed.connect(_refresh_profile_badge)
 	hud_layer.add_child(_barracks_menu)
@@ -1135,14 +1175,17 @@ func _build_overlays() -> void:
 			{"label": "MAIN MENU", "callback": func() -> void: return_to_main_menu()},
 		]
 	)
+	_pause_overlay.z_index = 100
 	_set_overlay_visible(_pause_overlay, false)
 	hud_layer.add_child(_pause_overlay)
 
 	_build_post_match_overlay()
+	_post_match_overlay.z_index = 110
 	hud_layer.add_child(_post_match_overlay)
 
 	_post_match_ui = PostMatchUI.new()
 	_post_match_ui.name = &"PostMatchUI"
+	_post_match_ui.z_index = 110
 	_post_match_ui.rematch_requested.connect(func() -> void:
 		if _active_trial_id != "":
 			start_solo_trial(_active_trial_id)
@@ -1154,10 +1197,12 @@ func _build_overlays() -> void:
 
 	_scoreboard_overlay = ScoreboardOverlay.new()
 	_scoreboard_overlay.name = &"ScoreboardOverlay"
+	_scoreboard_overlay.z_index = 40
 	hud_layer.add_child(_scoreboard_overlay)
 
 	_settings_menu = SettingsMenu.new()
 	_settings_menu.name = &"SettingsMenu"
+	_settings_menu.z_index = 150
 	hud_layer.add_child(_settings_menu)
 
 
