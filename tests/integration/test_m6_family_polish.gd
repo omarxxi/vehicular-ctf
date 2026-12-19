@@ -61,11 +61,11 @@ func _test_generated_wav_sfx_files() -> void:
 	var am: Node = am_script.new() if am_script != null else null
 	_assert(am != null, "AudioManager script instantiates cleanly")
 	if am != null:
-		am.call("_load_manifest")
-		var manifest: Variant = am.get("_manifest")
-		_assert(manifest is Dictionary and (manifest as Dictionary).has("tank_fire"), "audio_manifest contains tank_fire")
-		_assert(manifest is Dictionary and (manifest as Dictionary).has("ui_deploy"), "audio_manifest contains ui_deploy")
-		_assert(manifest is Dictionary and (manifest as Dictionary).has("vehicle_loss_laugh"), "audio_manifest contains vehicle_loss_laugh")
+		var loaded: bool = bool(am.call("load_manifest"))
+		_assert(loaded, "AudioManager loads audio_manifest.json cleanly")
+		_assert(bool(am.call("has_key", &"tank_fire")), "audio_manifest contains tank_fire")
+		_assert(bool(am.call("has_key", &"ui_deploy")), "audio_manifest contains ui_deploy")
+		_assert(bool(am.call("has_key", &"vehicle_loss_laugh")), "audio_manifest contains vehicle_loss_laugh")
 		am.free()
 
 
@@ -100,7 +100,7 @@ func _test_visual_manifest_and_stylized_models() -> void:
 
 func _test_lighting_aces_and_biome_fog() -> void:
 	var lm := LightingManager.new()
-	lm.setup_world_lighting(&"day", &"medium")
+	lm.configure(null, Rect2(0.0, 0.0, 480.0, 320.0), LightingManager.PRESET_DAY, LightingManager.QUALITY_MEDIUM)
 	_assert(lm.world_env != null and lm.world_env.environment != null, "LightingManager creates WorldEnvironment")
 	if lm.world_env != null and lm.world_env.environment != null:
 		_assert(lm.world_env.environment.tonemap_mode == Environment.TONE_MAPPER_ACES, "LightingManager enables ACES filmic tonemapping")
