@@ -77,6 +77,14 @@ var _ammo_secondary_label: Label = null
 var _objective_labels: Dictionary = {}
 var _bay_hint_label: Label = null
 
+var _perf_visible: bool = false
+var _perf_panel: PanelContainer = null
+var _perf_label: Label = null
+var _perf_refresh_accum: float = 0.0
+var _perf_map_id: String = "unknown"
+var _perf_time_of_day: String = "day"
+var _perf_weather: String = "clear"
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -93,11 +101,24 @@ func _process(delta: float) -> void:
 		_low_fuel_blink_timer += delta * 6.0
 		var alpha: float = 0.40 + 0.60 * absf(sin(_low_fuel_blink_timer))
 		_low_fuel_label.modulate = Color(1.0, 1.0, 1.0, alpha)
+	if _perf_visible and _perf_panel != null and _perf_panel.visible:
+		_perf_refresh_accum += delta
+		if _perf_refresh_accum >= 0.15:
+			_perf_refresh_accum = 0.0
+			_refresh_perf_overlay(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if InputMap.has_action(hud_toggle_action) and event.is_action_pressed(hud_toggle_action):
 		toggle_hud_visibility()
+	if player_id == 0 and event is InputEventKey:
+		var k := event as InputEventKey
+		if k.pressed and not k.echo:
+			var kc: int = k.physical_keycode if k.physical_keycode != 0 else k.keycode
+			if kc == KEY_F3:
+				toggle_perf_overlay()
+				if get_viewport() != null:
+					get_viewport().set_input_as_handled()
 
 
 func attach_minimap(minimap_node: Control) -> void:
@@ -259,6 +280,57 @@ func format_timer_text(seconds: float, overtime: bool = false) -> String:
 	return ("OT %02d:%02d" % [mins, secs]) if overtime else ("%02d:%02d" % [mins, secs])
 
 
+func update_perf_context(map_id: StringName, time_of_day: StringName, weather_preset: StringName) -> void:
+	_perf_map_id = str(map_id) if map_id != &"" else "unknown"
+	_perf_time_of_day = str(time_of_day) if time_of_day != &"" else "day"
+	_perf_weather = str(weather_preset) if weather_preset != &"" else "clear"
+	if _perf_visible:
+		_refresh_perf_overlay(0.0167)
+
+
+func set_perf_overlay_visible(enabled: bool) -> void:
+	_ensure_ui_built()
+	_perf_visible = enabled
+	if _perf_panel != null:
+		_perf_panel.visible = _perf_visible
+	if _perf_visible:
+		_refresh_perf_overlay(0.0167)
+
+
+func toggle_perf_overlay() -> bool:
+	set_perf_overlay_visible(not _perf_visible)
+	return _perf_visible
+
+
+func is_perf_overlay_visible() -> bool:
+	return _perf_visible
+
+
+func get_perf_overlay_text() -> String:
+	return _perf_label.text if _perf_label != null else ""
+
+
+func _refresh_perf_overlay(delta: float) -> void:
+	if _perf_label == null:
+		return
+	var fps: int = Engine.get_frames_per_second()
+	var frame_ms: float = (1000.0 / float(fps)) if fps > 0 else (delta * 1000.0)
+	var veh_count: int = 0
+	var inf_count: int = 0
+	var proj_count: int = 0
+	if is_inside_tree() and get_tree() != null:
+		veh_count = get_tree().get_nodes_in_group("vehicles").size()
+		inf_count = get_tree().get_nodes_in_group("infantry").size()
+		proj_count = get_tree().get_nodes_in_group("projectiles").size()
+	_perf_label.text = (
+		"PERF [F3]\n"
+		+ "FPS: %d  (%.1f ms)\n" % [fps, frame_ms]
+		+ "VEH: %d  INF: %d  PROJ: %d\n" % [veh_count, inf_count, proj_count]
+		+ "MAP: %s\n" % _perf_map_id
+		+ "TOD: %s  |  WTH: %s" % [_perf_time_of_day.to_upper(), _perf_weather.to_upper()]
+	)
+
+
 func _ensure_ui_built() -> void:
 	if _ui_built:
 		return
@@ -267,6 +339,33 @@ func _ensure_ui_built() -> void:
 	_content_root = Control.new()
 	_content_root.name = &"HUDContentRoot"
 	_content_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	# Compact top-left F3 performance debug overlay (independent of HUD hide toggle)
+	_perf_panel = PanelContainer.new()
+	_perf_panel.name = &"PerfDebugOverlay"
+	_perf_panel.anchor_left = 0.0
+	_perf_panel.anchor_top = 0.0
+	_perf_panel.anchor_right = 0.0
+	_perf_panel.anchor_bottom = 0.0
+	_perf_panel.offset_left = 12.0
+	_perf_panel.offset_top = 12.0
+	_perf_panel.offset_right = 278.0
+	_perf_panel.offset_bottom = 112.0
+	_perf_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_perf_panel.visible = _perf_visible
+	var perf_sb := StyleBoxFlat.new()
+	perf_sb.bg_color = Color(0.05, 0.07, 0.10, 0.84)
+	perf_sb.border_color = Color(0.28, 0.72, 0.92, 0.75)
+	perf_sb.set_border_width_all(1)
+	perf_sb.set_content_margin_all(8)
+	_perf_panel.add_theme_stylebox_override("panel", perf_sb)
+	add_child(_perf_panel)
+
+	_perf_label = Label.new()
+	_perf_label.name = &"PerfDebugLabel"
+	_perf_label.add_theme_font_size_override("font_size", 11)
+	_perf_label.add_theme_color_override("font_color", Color(0.76, 0.94, 1.0, 1.0))
+	_perf_panel.add_child(_perf_label)
 	_content_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_content_root)
 

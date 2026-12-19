@@ -193,11 +193,12 @@ func _test_night_headlights_and_weather_fairness() -> void:
 	var rain_high_budget: int = wm.get_particle_budget_for_quality(LightingManager.QUALITY_HIGH)
 
 	_assert_true(is_equal_approx(rain_low_vis, rain_med_vis) and is_equal_approx(rain_med_vis, rain_high_vis) and rain_med_vis < 1.0, "RAIN vision multiplier is identical across Low/Medium/High (%.2f)" % rain_med_vis)
-	_assert_true(rain_low_budget == 0 and rain_med_budget == 200 and rain_high_budget == 450, "RAIN particle budget scales cleanly by quality (0 / 200 / 450)")
+	_assert_true(wm.uses_droplet_rain_overlay() and rain_low_budget == 0 and rain_med_budget == 0 and rain_high_budget == 0, "RAIN uses lightweight droplet overlay with zero intrusive 3D streaks")
 
 	wm.apply_weather(WeatherManager.WEATHER_WINDY)
 	var drift: Vector3 = wm.get_helicopter_wind_drift()
 	_assert_true(drift.length() > 1.0, "WINDY preset applies gentle air drift vector to Helicopter")
+	_assert_true(wm.get_particle_budget_for_quality(LightingManager.QUALITY_HIGH) <= 40, "WINDY 3D streak budget is subtle (<= 40)")
 
 	wm.apply_weather(WeatherManager.WEATHER_CLEAR)
 	_assert_true(is_equal_approx(wm.get_vision_radius_multiplier(), 1.0) and wm.get_helicopter_wind_drift() == Vector3.ZERO, "CLEAR preset restores 1.0x vision and zero wind drift")

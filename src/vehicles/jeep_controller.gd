@@ -162,8 +162,11 @@ func _apply_movement(delta: float, move_input: Vector2, aim_dir: Vector3) -> voi
 	velocity.z = horiz.z
 
 	if is_in_water:
-		# Buoyant float height above deep-water plane
-		velocity.y = clampf((-0.4 - global_position.y) * 6.0, -5.0, 5.0)
+		# Buoyant float height close to deck level (-0.15m) + automatic shoreline climb-out assist
+		if move_input.y > 0.05 and _attempt_shoreline_climb_from_water(delta):
+			pass
+		else:
+			velocity.y = clampf((-0.15 - global_position.y) * 6.5, -5.0, 5.0)
 	elif not is_on_floor():
 		velocity.y -= DEFAULT_GRAVITY * delta
 	elif velocity.y < 0.0:
@@ -173,10 +176,48 @@ func _apply_movement(delta: float, move_input: Vector2, aim_dir: Vector3) -> voi
 	_enforce_abyss_floor_clamp()
 
 
+func _attempt_shoreline_climb_from_water(delta: float) -> bool:
+	if not is_inside_tree() or get_world_3d() == null:
+		return false
+	var dss: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	if dss == null:
+		return false
+	var fwd: Vector3 = -global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.001:
+		return false
+	fwd = fwd.normalized()
+
+	# Probe slightly ahead on LAYER_TERRAIN_GROUND ONLY (never climbs WS solid walls)
+	var probe_top: Vector3 = global_position + fwd * 2.2 + Vector3(0.0, 1.0, 0.0)
+	var probe_bot: Vector3 = global_position + fwd * 2.2 + Vector3(0.0, -0.8, 0.0)
+	var q := PhysicsRayQueryParameters3D.create(probe_top, probe_bot, 1 << (DataTypes.LAYER_TERRAIN_GROUND - 1))
+	q.collide_with_areas = false
+	q.collide_with_bodies = true
+	q.exclude = [get_rid()]
+	var hit: Dictionary = dss.intersect_ray(q)
+	if hit.is_empty():
+		return false
+	var hit_pt: Vector3 = hit.get("position", Vector3.ZERO)
+	var step_h: float = hit_pt.y - global_position.y
+	if step_h >= -0.4 and step_h <= 0.85:
+		return apply_shoreline_lift(hit_pt.y, delta)
+	return false
+
+
+func apply_shoreline_lift(deck_y: float, delta: float) -> bool:
+	var target_y: float = deck_y + 0.55
+	global_position.y = move_toward(global_position.y, target_y, maxf(4.5 * delta, 0.18))
+	velocity.y = maxf(velocity.y, 2.8)
+	if global_position.y >= deck_y + 0.35:
+		set_in_water(false)
+	return true
+
+
 func _enforce_abyss_floor_clamp() -> void:
 	# Hard catch-plane so a Jeep can NEVER fall endlessly into limbo over deep water
 	if global_position.y < -2.0:
-		global_position.y = -0.4
+		global_position.y = -0.15
 		velocity.y = 0.0
 		set_in_water(true)
 

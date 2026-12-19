@@ -437,8 +437,8 @@ func _build_help_tab() -> void:
 		+ "  • 1P KB/M: WASD move, Mouse cursor aims Tank turret & Helicopter, LMB/RMB fire.\n"
 		+ "  • 2P Shared KB: P1 (WASD + Q/E + F/G) vs P2 (Arrows + Num7/Num9 or [/] + Enter/R-Shift).\n"
 		+ "  • Gamepads: P1 locked to Device 0, P2 locked to Device 1 (Right Stick aims, RB/LB or RT/LT fire).\n\n"
-		+ "3. FLAG BUILDING, FOG OF WAR & 25s NEUTRAL NODES\n"
+		+ "3. FLAG BUILDING, FOG OF WAR & 15s NEUTRAL NODES\n"
 		+ "  • Destroy the enemy 1200 HP Flag Building first to expose their flag for your Jeep.\n"
-		+ "  • Hold CENTRAL RADAR (25s) for 48m vision; hold NORTH/SOUTH TOWERS (25s) for 30m vision + auto-fire."
+		+ "  • Hold CENTRAL RADAR (15s) for 48m vision; hold NORTH/SOUTH TOWERS (15s) for 30m vision + auto-fire."
 	)
 	_content_container.add_child(guide)

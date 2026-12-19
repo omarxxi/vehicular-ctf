@@ -26,6 +26,7 @@ var _configured: bool = false
 
 
 func _ready() -> void:
+	add_to_group("projectiles")
 	_ensure_nodes()
 	_configure_collision()
 	if not body_entered.is_connected(_on_body_entered):

@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-19 — Capture Pacing (15s), Jeep Shoreline Exit, Night Headlights/FoW, Subtle Weather & F3 Perf HUD
+
+### Fixed & Improved
+- **Neutral Capture Time (`25s` → `15s`) (`src/objectives/capture_node.gd`, `data/maps/*.json`, `src/ui/settings_menu.gd`):**
+  - Lowered `CaptureNode.DEFAULT_CAPTURE_DURATION_SEC` and all 8 map JSONs (`capture_duration_sec`) from `25.0s` to `15.0s` for snappier mid-map pacing.
+- **Jeep Shoreline Climb-Out (`src/vehicles/jeep_controller.gd`):**
+  - Raised Jeep buoyant float height in `deep_water` to `y = -0.15m` and added automatic shoreline climb-out assist (`_attempt_shoreline_climb_from_water` / `apply_shoreline_lift`) probing `LAYER_TERRAIN_GROUND` (never solid `WS` walls) so floating Jeeps return seamlessly onto land/shallow-water decks on all maps.
+- **Night Mode Auto-Headlights & Tighter FoW (`src/vehicles/vehicle_base.gd`, `src/main.gd`):**
+  - Tightened unlit `night` Fog of War vision radius by `38%` (`0.62x` base) while headlights restore significant forward vision (`+7m` to `+15m`).
+  - Auto-enabled forward `SpotLight3D` headlights on spawn for `night` maps (still toggleable via `L`), scaled `spot_range`/`spot_angle` proportionally to each vehicle's `vision_radius` (Jeep longest beam, Helicopter down-forward searchlight, Tank medium, ASV shorter), and kept headlight shadows OFF on `Low`/`Medium` (ON only on `High`).
+- **Subtle Rain & Wind Visual Overhaul (`src/ui/rain_droplet_overlay.gd`, `src/maps/weather_manager.gd`, `src/main.gd`):**
+  - Replaced intrusive full-viewport white 3D rain streaks (`budget = 0`) with a lightweight screen-margin `RainDropletOverlay` (outer 16% edges only, keeping the center tactical view crisp and unobstructed).
+  - Cut 3D `WINDY` streaks by `>= 75%` (`Low: 0`, `Medium: 20`, `High: 40`, softer alpha) while driving environmental wind cues via accelerated directional scrolling on `water_surface.gdshader` (`wave_speed_a`, `wave_speed_b`, `foam_strength`) and preserving Helicopter wind-drift physics.
+- **`map_02_canyon_run` Performance & Built-In `F3` FPS Overlay (`src/infantry/infantry_unit.gd`, `src/maps/base_turret.gd`, `src/objectives/capture_node.gd`, `src/vehicles/projectile.gd`, `src/ui/hud.gd`):**
+  - Replaced recursive `get_children()` tree scans with cached Godot group lookups (`"vehicles"`, `"drivers"`, `"infantry"`, `"projectiles"`) + staggered `0.20s` AI target scan timers, and disabled shadow casting on `InfantryUnit` placeholder meshes.
+  - Added a toggleable **`F3`** performance debug overlay in `MatchHUD` displaying live `FPS`, frame time (`ms`), active `VEH` / `INF` / `PROJ` counts, `map_id`, `time_of_day`, and `weather`.
+- **Headless Tests (`tests/integration/test_m31_weather_night_jeep_perf.gd`):**
+  - Added 15 new integration assertions covering 15s capture, Jeep shoreline climb, Night headlights/FoW scaling, droplet Rain / reduced Wind, shadowless cached-group infantry, and `F3` perf overlay.
+
 ## [0.2.7] - 2026-12-18 — 3-Map Pack (36x22 & 40x26), Two-Tier Elevation, Friendly-Fire Fix, Speedometer & Aggressive AI
 
 ### Fixed & Added
