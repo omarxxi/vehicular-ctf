@@ -275,13 +275,13 @@ func open_bay(p_player_id: int = -1, p_team_id: int = -1) -> void:
 
 
 func close_bay() -> void:
-	if not _is_open:
-		return
+	var was_open: bool = _is_open
 	_is_open = false
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bay_closed.emit(player_id, team_id)
-	_emit_bay_request(&"exit")
+	if was_open:
+		bay_closed.emit(player_id, team_id)
+		_emit_bay_request(&"exit")
 
 
 func is_bay_open() -> bool:
@@ -371,7 +371,7 @@ func confirm_selection() -> StringName:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vehicle_selected.emit(player_id, team_id, chosen)
 	bay_closed.emit(player_id, team_id)
-	_emit_bay_request(&"swap")
+	_emit_bay_request(&"deploy")
 	_emit_sfx(&"ui_vehicle_deploy")
 	return chosen
 
