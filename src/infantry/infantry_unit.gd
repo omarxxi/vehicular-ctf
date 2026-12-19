@@ -44,6 +44,8 @@ var guard_origin: Vector3 = Vector3.ZERO
 var last_fired_projectile: Projectile = null
 
 var _fire_cooldown: float = 0.0
+var _scan_timer: float = 0.0
+var _cached_target: Node3D = null
 var _patrol_angle: float = 0.0
 var _visual_root: Node3D = null
 
@@ -67,6 +69,7 @@ func _ready() -> void:
 	collision_mask = 0
 	set_collision_mask_value(DataTypes.LAYER_TERRAIN_GROUND, true)
 	set_collision_mask_value(DataTypes.LAYER_WALLS_STRUCTURES, true)
+	add_to_group("infantry")
 	add_to_group("infantry_units")
 	_ensure_nodes()
 	if guard_origin == Vector3.ZERO:
@@ -114,7 +117,11 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
-	var target: Node3D = _find_nearest_enemy()
+	_scan_timer = maxf(0.0, _scan_timer - delta)
+	if _scan_timer <= 0.0 or not can_target_unit(_cached_target):
+		_scan_timer = 0.20
+		_cached_target = _find_nearest_enemy()
+	var target: Node3D = _cached_target
 	if target != null:
 		velocity.x = 0.0
 		velocity.z = 0.0
@@ -245,28 +252,20 @@ func _destroy(killer_id: int) -> void:
 	queue_free()
 
 
+## Cached O(N_units) group lookup instead of recursive get_children() tree traversal.
 func _find_nearest_enemy() -> Node3D:
-	if not is_inside_tree() or get_tree() == null or get_tree().root == null:
+	if not is_inside_tree() or get_tree() == null:
 		return null
 	var best: Node3D = null
 	var best_dist_sq: float = range_m * range_m
-	for node: Node in _collect_targets(get_tree().root):
-		if node is Node3D and can_target_unit(node):
-			var d_sq: float = global_position.distance_squared_to((node as Node3D).global_position)
-			if d_sq <= best_dist_sq:
-				best_dist_sq = d_sq
-				best = node as Node3D
+	for group_name: String in ["vehicles", "drivers"]:
+		for node: Node in get_tree().get_nodes_in_group(group_name):
+			if node is Node3D and can_target_unit(node):
+				var d_sq: float = global_position.distance_squared_to((node as Node3D).global_position)
+				if d_sq <= best_dist_sq:
+					best_dist_sq = d_sq
+					best = node as Node3D
 	return best
-
-
-func _collect_targets(root: Node) -> Array[Node]:
-	var found: Array[Node] = []
-	for child: Node in root.get_children():
-		if child is VehicleBase or child is DriverUnit:
-			found.append(child)
-		elif child.get_child_count() > 0:
-			found.append_array(_collect_targets(child))
-	return found
 
 
 func _ensure_nodes() -> void:
@@ -303,6 +302,7 @@ func _rebuild_visuals() -> void:
 	var body_mat := StandardMaterial3D.new()
 	body_mat.albedo_color = _get_team_tinted_color()
 	body.material_override = body_mat
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_visual_root.add_child(body)
 
 	var weapon := MeshInstance3D.new()
@@ -314,6 +314,7 @@ func _rebuild_visuals() -> void:
 	var w_mat := StandardMaterial3D.new()
 	w_mat.albedo_color = archetype_color
 	weapon.material_override = w_mat
+	weapon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_visual_root.add_child(weapon)
 
 

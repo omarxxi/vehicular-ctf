@@ -23,6 +23,8 @@ var current_biome: StringName = &"coastal"
 
 var _camera_emitters: Array[GPUParticles3D] = []
 var _lighting_manager: LightingManager = null
+var _droplet_overlay: RainDropletOverlay = null
+var _water_materials: Array = []
 
 
 func configure(
@@ -35,6 +37,13 @@ func configure(
 	current_biome = p_biome
 	current_quality = p_quality if p_quality in [LightingManager.QUALITY_LOW, LightingManager.QUALITY_MEDIUM, LightingManager.QUALITY_HIGH] else LightingManager.QUALITY_MEDIUM
 	apply_weather(p_weather)
+
+
+func register_visual_targets(droplet_overlay: RainDropletOverlay, water_materials: Array = []) -> void:
+	_droplet_overlay = droplet_overlay
+	_water_materials = water_materials.duplicate()
+	_sync_emitters()
+	_sync_lighting_and_fog()
 
 
 func apply_weather(preset: StringName) -> void:
@@ -68,14 +77,21 @@ func get_helicopter_wind_drift() -> Vector3:
 	return Vector3.ZERO
 
 
+## Rain uses subtle screen-margin droplets (0 intrusive 3D streaks); Wind cuts 3D streaks by >=75% (0/20/40).
 func get_particle_budget_for_quality(tier: String = current_quality) -> int:
+	if current_weather == WEATHER_RAIN:
+		return 0
 	match tier:
 		LightingManager.QUALITY_LOW:
 			return 0
 		LightingManager.QUALITY_HIGH:
-			return 450 if current_weather == WEATHER_RAIN else 180
+			return 40
 		_:
-			return 200 if current_weather == WEATHER_RAIN else 90
+			return 20
+
+
+func uses_droplet_rain_overlay() -> bool:
+	return current_weather == WEATHER_RAIN
 
 
 func attach_camera_particles(cam: Camera3D) -> GPUParticles3D:
@@ -98,17 +114,17 @@ func attach_camera_particles(cam: Camera3D) -> GPUParticles3D:
 	var proc_mat := ParticleProcessMaterial.new()
 	proc_mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	proc_mat.emission_box_extents = Vector3(26.0, 4.0, 26.0)
-	proc_mat.direction = Vector3(0.0, -1.0, 0.0)
+	proc_mat.direction = Vector3(1.0, -0.1, 0.3).normalized()
 	proc_mat.spread = 8.0
-	proc_mat.initial_velocity_min = 24.0
-	proc_mat.initial_velocity_max = 32.0
-	proc_mat.gravity = Vector3(0.0, -14.0, 0.0)
+	proc_mat.initial_velocity_min = 14.0
+	proc_mat.initial_velocity_max = 20.0
+	proc_mat.gravity = Vector3.ZERO
 	particles.process_material = proc_mat
 
 	var drop_mesh := BoxMesh.new()
-	drop_mesh.size = Vector3(0.05, 0.95, 0.05)
+	drop_mesh.size = Vector3(0.65, 0.03, 0.03)
 	var drop_mat := StandardMaterial3D.new()
-	drop_mat.albedo_color = Color(0.75, 0.86, 0.96, 0.55)
+	drop_mat.albedo_color = Color(0.84, 0.76, 0.62, 0.22)
 	drop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	drop_mesh.material = drop_mat
@@ -121,6 +137,8 @@ func attach_camera_particles(cam: Camera3D) -> GPUParticles3D:
 
 
 func _sync_emitters() -> void:
+	if _droplet_overlay != null and is_instance_valid(_droplet_overlay):
+		_droplet_overlay.set_rain_state(current_weather == WEATHER_RAIN, current_quality)
 	for idx: int in range(_camera_emitters.size() - 1, -1, -1):
 		var em: GPUParticles3D = _camera_emitters[idx]
 		if not is_instance_valid(em):
@@ -131,7 +149,7 @@ func _sync_emitters() -> void:
 
 func _configure_emitter(em: GPUParticles3D) -> void:
 	var budget: int = get_particle_budget_for_quality(current_quality)
-	if current_weather == WEATHER_CLEAR or budget <= 0:
+	if current_weather != WEATHER_WINDY or budget <= 0:
 		em.emitting = false
 		em.visible = false
 		return
@@ -141,30 +159,30 @@ func _configure_emitter(em: GPUParticles3D) -> void:
 	em.emitting = true
 	var pmat: ParticleProcessMaterial = em.process_material as ParticleProcessMaterial
 	var mesh: BoxMesh = em.draw_pass_1 as BoxMesh
-	if current_weather == WEATHER_RAIN:
-		if pmat != null:
-			pmat.direction = Vector3(0.08, -1.0, 0.04).normalized()
-			pmat.initial_velocity_min = 26.0
-			pmat.initial_velocity_max = 34.0
-			pmat.gravity = Vector3(0.0, -16.0, 0.0)
-		if mesh != null:
-			mesh.size = Vector3(0.05, 1.05, 0.05)
-			if mesh.material is StandardMaterial3D:
-				(mesh.material as StandardMaterial3D).albedo_color = Color(0.76, 0.88, 0.98, 0.58)
-	elif current_weather == WEATHER_WINDY:
-		if pmat != null:
-			pmat.direction = Vector3(1.0, -0.12, 0.35).normalized()
-			pmat.initial_velocity_min = 16.0
-			pmat.initial_velocity_max = 24.0
-			pmat.gravity = Vector3.ZERO
-		if mesh != null:
-			mesh.size = Vector3(1.1, 0.06, 0.06)
-			if mesh.material is StandardMaterial3D:
-				var dust_col: Color = Color(0.86, 0.72, 0.48, 0.45) if current_biome == &"desert" else Color(0.76, 0.78, 0.80, 0.38)
-				(mesh.material as StandardMaterial3D).albedo_color = dust_col
+	if pmat != null:
+		pmat.direction = Vector3(1.0, -0.08, 0.35).normalized()
+		pmat.initial_velocity_min = 14.0
+		pmat.initial_velocity_max = 20.0
+		pmat.gravity = Vector3.ZERO
+	if mesh != null:
+		mesh.size = Vector3(0.65, 0.03, 0.03)
+		if mesh.material is StandardMaterial3D:
+			var dust_col: Color = Color(0.86, 0.72, 0.48, 0.22) if current_biome == &"desert" else Color(0.76, 0.78, 0.80, 0.18)
+			(mesh.material as StandardMaterial3D).albedo_color = dust_col
 
 
 func _sync_lighting_and_fog() -> void:
+	# Environmental wind/rain cues on water shader (faster directional scroll & foam in WINDY)
+	var wave_a: float = 0.95 if current_weather == WEATHER_WINDY else (0.58 if current_weather == WEATHER_RAIN else 0.42)
+	var wave_b: float = 0.68 if current_weather == WEATHER_WINDY else (0.44 if current_weather == WEATHER_RAIN else 0.29)
+	var foam_s: float = 0.42 if current_weather == WEATHER_WINDY else (0.30 if current_weather == WEATHER_RAIN else 0.24)
+	for mat_v: Variant in _water_materials:
+		if mat_v is ShaderMaterial:
+			var sm := mat_v as ShaderMaterial
+			sm.set_shader_parameter("wave_speed_a", wave_a)
+			sm.set_shader_parameter("wave_speed_b", wave_b)
+			sm.set_shader_parameter("foam_strength", foam_s)
+
 	if _lighting_manager == null or not is_instance_valid(_lighting_manager):
 		return
 	if _lighting_manager.sun_light != null and is_instance_valid(_lighting_manager.sun_light):

@@ -503,7 +503,7 @@
         16
       ],
       "capture_radius_m": 9.0,
-      "capture_duration_sec": 25.0,
+      "capture_duration_sec": 15.0,
       "vision_radius_m": 48.0,
       "fire_range_m": 0.0
     },
@@ -516,7 +516,7 @@
         10
       ],
       "capture_radius_m": 9.0,
-      "capture_duration_sec": 25.0,
+      "capture_duration_sec": 15.0,
       "vision_radius_m": 30.0,
       "fire_range_m": 60.0,
       "hp": 800
@@ -530,7 +530,7 @@
         21
       ],
       "capture_radius_m": 9.0,
-      "capture_duration_sec": 25.0,
+      "capture_duration_sec": 15.0,
       "vision_radius_m": 30.0,
       "fire_range_m": 60.0,
       "hp": 800

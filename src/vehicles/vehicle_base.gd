@@ -112,6 +112,7 @@ func load_vehicle_data(id: StringName = &"") -> void:
 
 	_configure_collision_layers()
 	_rebuild_visual_root()
+	configure_headlight_for_vehicle()
 
 
 func _physics_process(delta: float) -> void:
@@ -155,14 +156,47 @@ func toggle_headlights() -> bool:
 	return headlights_enabled
 
 
+func configure_headlight_for_vehicle(quality_tier: String = "Medium") -> void:
+	if headlight_spot == null or not is_instance_valid(headlight_spot):
+		return
+	# Scale beam range & cone angle proportionally to each vehicle's vision_radius
+	headlight_spot.spot_range = clampf(vision_radius * 1.15, 20.0, 44.0)
+	if domain == DataTypes.DOMAIN_AIR:
+		# Helicopter downward-forward searchlight cone
+		headlight_spot.position = Vector3(0.0, -0.4, -1.6)
+		headlight_spot.rotation_degrees = Vector3(-34.0, 0.0, 0.0)
+		headlight_spot.spot_angle = 46.0
+		headlight_spot.light_energy = 4.2
+	elif vehicle_id == &"jeep":
+		headlight_spot.position = Vector3(0.0, 0.85, -1.8)
+		headlight_spot.rotation_degrees = Vector3(-10.0, 0.0, 0.0)
+		headlight_spot.spot_angle = 42.0
+		headlight_spot.light_energy = 3.8
+	elif vehicle_id == &"asv":
+		headlight_spot.position = Vector3(0.0, 0.95, -2.0)
+		headlight_spot.rotation_degrees = Vector3(-14.0, 0.0, 0.0)
+		headlight_spot.spot_angle = 28.0
+		headlight_spot.light_energy = 3.2
+	else:
+		headlight_spot.position = Vector3(0.0, 0.90, -1.9)
+		headlight_spot.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
+		headlight_spot.spot_angle = 34.0
+		headlight_spot.light_energy = 3.5
+	# Keep headlight shadows OFF on Low/Medium to protect FPS; allow on High only
+	headlight_spot.shadow_enabled = (quality_tier == "High")
+	headlight_spot.visible = headlights_enabled
+
+
 func get_effective_vision_radius(weather_vision_mult: float = 1.0, is_night: bool = false) -> float:
 	var base: float = vision_radius * clampf(weather_vision_mult, 0.5, 1.5)
 	if is_inside_tree() and global_position.y >= 3.0 and domain == DataTypes.DOMAIN_GROUND:
 		base *= 1.20
 	if is_night:
+		# Night mode tightens unlit ambient vision by 38% (0.62x); headlights restore forward reach
+		var unlit: float = base * 0.62
 		if headlights_enabled:
-			return base + 8.0
-		return base * 0.85
+			return unlit + clampf(vision_radius * 0.42, 7.0, 15.0)
+		return unlit
 	return base
 
 

@@ -173,30 +173,30 @@ func _test_capture_node_25s_and_contest() -> void:
 	radar.configure({
 		"id": "radar_center",
 		"node_type": "radar",
-		"capture_duration_sec": 25.0,
+		"capture_duration_sec": 15.0,
 		"vision_radius_m": 48.0,
 	})
 	_assert_true(radar.owner_team_id == DataTypes.TEAM_NEUTRAL, "CaptureNode starts neutral")
 	_assert_true(is_equal_approx(radar.get_effective_vision_radius(), 0.0), "Neutral Radar grants 0m vision before capture")
 
-	radar.step_capture(10.0, [DataTypes.TEAM_BLUE])
-	_assert_true(is_equal_approx(radar.capture_progress_sec, 10.0), "10s uncontested Blue hold sets progress to 10s")
-	_assert_true(radar.owner_team_id == DataTypes.TEAM_NEUTRAL, "Node not yet captured at 10s / 25s")
+	radar.step_capture(8.0, [DataTypes.TEAM_BLUE])
+	_assert_true(is_equal_approx(radar.capture_progress_sec, 8.0), "8s uncontested Blue hold sets progress to 8s")
+	_assert_true(radar.owner_team_id == DataTypes.TEAM_NEUTRAL, "Node not yet captured at 8s / 15s")
 
 	radar.step_capture(5.0, [DataTypes.TEAM_BLUE, DataTypes.TEAM_RED])
 	_assert_true(radar.is_contested, "Presence of both teams marks CaptureNode contested")
-	_assert_true(is_equal_approx(radar.capture_progress_sec, 10.0), "Contested CaptureNode pauses progress at 10s")
+	_assert_true(is_equal_approx(radar.capture_progress_sec, 8.0), "Contested CaptureNode pauses progress at 8s")
 
-	radar.step_capture(15.0, [DataTypes.TEAM_BLUE])
+	radar.step_capture(7.0, [DataTypes.TEAM_BLUE])
 	_assert_true(not radar.is_contested, "Uncontested hold clears contested state")
-	_assert_true(radar.owner_team_id == DataTypes.TEAM_BLUE, "25.0s total uncontested hold captures Radar for Blue")
+	_assert_true(radar.owner_team_id == DataTypes.TEAM_BLUE, "15.0s total uncontested hold captures Radar for Blue")
 	_assert_true(is_equal_approx(radar.get_effective_vision_radius(), 48.0), "Captured Radar grants 48.0m vision radius")
 	radar.free()
 
 	var tower := CaptureNode.new()
 	tower.configure({"id": "tower_north", "node_type": "firing_tower"})
-	tower.step_capture(25.0, [DataTypes.TEAM_RED])
-	_assert_true(tower.owner_team_id == DataTypes.TEAM_RED, "25.0s hold captures Firing Tower for Red")
+	tower.step_capture(15.0, [DataTypes.TEAM_RED])
+	_assert_true(tower.owner_team_id == DataTypes.TEAM_RED, "15.0s hold captures Firing Tower for Red")
 	_assert_true(is_equal_approx(tower.get_effective_vision_radius(), 30.0), "Captured Firing Tower grants 30.0m vision radius")
 	tower.free()
 

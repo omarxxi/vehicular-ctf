@@ -253,22 +253,9 @@ func _fire_at_target(target: Object) -> void:
 
 
 func _scan_scene_vehicles() -> Array:
-	var out: Array = []
-	if not is_inside_tree():
-		return out
-	var root_node: Node = get_tree().root if get_tree() != null else null
-	if root_node == null:
-		return out
-	_collect_vehicles_recursive(root_node, out)
-	return out
-
-
-func _collect_vehicles_recursive(node: Node, out: Array) -> void:
-	for child: Node in node.get_children():
-		if child is VehicleBase:
-			out.append(child)
-		elif child.get_child_count() > 0:
-			_collect_vehicles_recursive(child, out)
+	if not is_inside_tree() or get_tree() == null:
+		return []
+	return get_tree().get_nodes_in_group("vehicles")
 
 
 func _setup_detection_area() -> void:

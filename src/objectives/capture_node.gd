@@ -11,7 +11,7 @@ signal progress_updated(node_id: StringName, capturing_team_id: int, progress_ra
 const NODE_TYPE_RADAR: StringName = &"radar"
 const NODE_TYPE_TOWER: StringName = &"firing_tower"
 
-const DEFAULT_CAPTURE_DURATION_SEC: float = 25.0
+const DEFAULT_CAPTURE_DURATION_SEC: float = 15.0
 const DEFAULT_RADAR_VISION_M: float = 48.0
 const DEFAULT_TOWER_VISION_M: float = 30.0
 const DEFAULT_TOWER_FIRE_RANGE_M: float = 60.0
@@ -276,12 +276,9 @@ func _has_clear_line_of_sight(target: Node3D) -> bool:
 func _find_nearest_enemy_vehicle() -> Node3D:
 	if not is_inside_tree() or get_tree() == null:
 		return null
-	var root_parent: Node = get_tree().root
-	if root_parent == null:
-		return null
 	var best: Node3D = null
 	var best_dist_sq: float = fire_range_m * fire_range_m
-	for node: Node in _find_vehicles_recursive(root_parent):
+	for node: Node in get_tree().get_nodes_in_group("vehicles"):
 		if node is Node3D and is_instance_valid(node):
 			if bool(node.get("is_destroyed")):
 				continue
@@ -296,16 +293,6 @@ func _find_nearest_enemy_vehicle() -> Node3D:
 				best_dist_sq = d_sq
 				best = node as Node3D
 	return best
-
-
-func _find_vehicles_recursive(root: Node) -> Array[Node]:
-	var found: Array[Node] = []
-	for child: Node in root.get_children():
-		if child is VehicleBase:
-			found.append(child)
-		elif child.get_child_count() > 0:
-			found.append_array(_find_vehicles_recursive(child))
-	return found
 
 
 func _ensure_collider() -> void:

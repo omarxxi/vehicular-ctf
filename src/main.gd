@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.2.7"
+const APP_VERSION_TAG: String = "v0.3.1"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -22,6 +22,7 @@ const ZOOM_STEP_M: float = 3.0
 var map_builder: MapBuilder = null
 var lighting_manager: LightingManager = null
 var weather_manager: WeatherManager = null
+var _rain_droplet_overlay: RainDropletOverlay = null
 var match_controller: MatchController = null
 var split_screen_manager: SplitScreenManager = null
 var fog_of_war: FogOfWarManager = null
@@ -165,6 +166,10 @@ func _on_video_quality_changed(quality_tier: String, ssr_enabled: bool) -> void:
 		lighting_manager.apply_quality_tier(quality_tier, ssr_enabled)
 	if weather_manager != null and is_instance_valid(weather_manager):
 		weather_manager.apply_quality_tier(quality_tier)
+	for tid: Variant in _active_vehicles.keys():
+		var veh: Variant = _active_vehicles[tid]
+		if veh is VehicleBase and is_instance_valid(veh):
+			(veh as VehicleBase).configure_headlight_for_vehicle(quality_tier)
 
 
 func _physics_process(delta: float) -> void:
@@ -257,6 +262,10 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 	weather_manager.name = &"WeatherManager"
 	world_3d.add_child(weather_manager)
 	var weather_preset: StringName = _selected_weather if _selected_weather != &"" else map_builder.current_map_data.default_weather
+	_rain_droplet_overlay = RainDropletOverlay.new()
+	_rain_droplet_overlay.name = &"RainDropletOverlay"
+	hud_layer.add_child(_rain_droplet_overlay)
+	weather_manager.register_visual_targets(_rain_droplet_overlay, map_builder.water_materials)
 	weather_manager.configure(
 		weather_preset,
 		SettingsManager.get_quality_preset(),
@@ -310,6 +319,7 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		hud.dock_left = (_is_split_screen and p_idx == 0)
 		hud.low_fuel_warning_triggered.connect(_on_low_fuel_warning)
 		hud_parent.add_child(hud)
+		hud.update_perf_context(target_map, tod, weather_preset)
 		_player_huds[p_idx] = hud
 
 		if not _is_split_screen and p_idx == 0:
@@ -463,6 +473,11 @@ func _spawn_vehicle_for_team(
 	vehicle.ammo_secondary = vehicle.ammo_secondary_max
 	vehicle.is_in_bay = false
 	vehicle.set_physics_process(true)
+	vehicle.configure_headlight_for_vehicle(SettingsManager.get_quality_preset())
+	if lighting_manager != null and is_instance_valid(lighting_manager) and lighting_manager.current_time_of_day == LightingManager.PRESET_NIGHT:
+		vehicle.set_headlights(true)
+	else:
+		vehicle.set_headlights(false)
 	_active_vehicles[team_id] = vehicle
 
 	if vehicle is ASVController:
@@ -1293,6 +1308,10 @@ func _teardown_match() -> void:
 		if drv is Node and is_instance_valid(drv):
 			(drv as Node).queue_free()
 	_active_drivers.clear()
+
+	if _rain_droplet_overlay != null and is_instance_valid(_rain_droplet_overlay):
+		_rain_droplet_overlay.queue_free()
+	_rain_droplet_overlay = null
 
 	if weather_manager != null and is_instance_valid(weather_manager):
 		weather_manager.queue_free()
