@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "policy": {
+    "gacha": false,
+    "loot_boxes": false,
+    "expiring_seasons": false,
+    "fomo_timers": false,
+    "unlock_model": "deterministic_xp_and_skill"
+  },
+  "xp_rewards": {
+    "flag_capture": 250,
+    "flag_building_breach": 150,
+    "objective_hold": 100,
+    "unit_destroyed": 60,
+    "victory_bonus": 300,
+    "match_completion": 75,
+    "trial_bronze": 150,
+    "trial_silver": 300,
+    "trial_gold": 500
+  },
+  "ranks": [
+    { "index": 0, "id": "private", "title": "Private", "insignia": "PVT [^]", "xp_required": 0 },
+    { "index": 1, "id": "corporal", "title": "Corporal", "insignia": "CPL [^^]", "xp_required": 400 },
+    { "index": 2, "id": "sergeant", "title": "Sergeant", "insignia": "SGT [^^^]", "xp_required": 1000 },
+    { "index": 3, "id": "lieutenant", "title": "Lieutenant", "insignia": "LT [|]", "xp_required": 1900 },
+    { "index": 4, "id": "captain", "title": "Captain", "insignia": "CPT [||]", "xp_required": 3100 },
+    { "index": 5, "id": "major", "title": "Major", "insignia": "MAJ [*]", "xp_required": 4700 },
+    { "index": 6, "id": "colonel", "title": "Colonel", "insignia": "COL [**]", "xp_required": 6800 },
+    { "index": 7, "id": "brigadier", "title": "Brigadier", "insignia": "BRG [***]", "xp_required": 9500 },
+    { "index": 8, "id": "major_general", "title": "Major General", "insignia": "MGEN [****]", "xp_required": 13000 },
+    { "index": 9, "id": "commander_general", "title": "Commander-General", "insignia": "CGEN [*****]", "xp_required": 17500 }
+  ],
+  "vehicle_mastery": {
+    "max_level": 10,
+    "xp_thresholds": [0, 200, 450, 750, 1100, 1550, 2100, 2750, 3500, 4400]
+  },
+  "camos": [
+    {
+      "id": "default",
+      "name": "Standard Issue",
+      "unlock_level": 1,
+      "tint": [1.0, 1.0, 1.0],
+      "blend": 0.0,
+      "roughness": 0.65,
+      "metallic": 0.15
+    },
+    {
+      "id": "desert_recon",
+      "name": "Desert Recon",
+      "unlock_level": 2,
+      "tint": [0.84, 0.72, 0.48],
+      "blend": 0.52,
+      "roughness": 0.80,
+      "metallic": 0.08
+    },
+    {
+      "id": "arctic_stealth",
+      "name": "Arctic Stealth",
+      "unlock_level": 4,
+      "tint": [0.82, 0.90, 0.96],
+      "blend": 0.55,
+      "roughness": 0.55,
+      "metallic": 0.22
+    },
+    {
+      "id": "hazard_stripes",
+      "name": "Hazard Stripes",
+      "unlock_level": 6,
+      "tint": [0.95, 0.68, 0.14],
+      "blend": 0.55,
+      "roughness": 0.48,
+      "metallic": 0.30
+    },
+    {
+      "id": "carbon_veteran",
+      "name": "Carbon Veteran",
+      "unlock_level": 9,
+      "tint": [0.16, 0.18, 0.22],
+      "blend": 0.68,
+      "roughness": 0.32,
+      "metallic": 0.58
+    }
+  ],
+  "sidegrades": {
+    "jeep": [
+      {
+        "id": "jeep_standard",
+        "name": "Standard Spec",
+        "unlock_level": 1,
+        "summary": "Balanced factory configuration.",
+        "modifiers": {}
+      },
+      {
+        "id": "jeep_aux_fuel",
+        "name": "Aux Fuel Cell",
+        "unlock_level": 3,
+        "summary": "+30% Fuel Capacity | -10% Acceleration",
+        "modifiers": { "fuel_max_mult": 1.30, "accel_mult": 0.90 }
+      },
+      {
+        "id": "jeep_turbo_intake",
+        "name": "Turbo Intake",
+        "unlock_level": 7,
+        "summary": "+10% Top Speed | -15% Fuel Capacity",
+        "modifiers": { "speed_mult": 1.10, "fuel_max_mult": 0.85 }
+      }
+    ],
+    "tank": [
+      {
+        "id": "tank_standard",
+        "name": "Standard Spec",
+        "unlock_level": 1,
+        "summary": "Balanced factory configuration.",
+        "modifiers": {}
+      },
+      {
+        "id": "tank_he_shells",
+        "name": "HE Siege Shells",
+        "unlock_level": 3,
+        "summary": "+25% Structure Damage | +20% Primary Reload",
+        "modifiers": { "structure_damage_mult": 1.25, "primary_cooldown_mult": 1.20 }
+      },
+      {
+        "id": "tank_autoloader",
+        "name": "Fast Autoloader",
+        "unlock_level": 7,
+        "summary": "-15% Primary Reload | -20% Primary Ammo",
+        "modifiers": { "primary_cooldown_mult": 0.85, "ammo_primary_mult": 0.80 }
+      }
+    ],
+    "asv": [
+      {
+        "id": "asv_standard",
+        "name": "Standard Spec",
+        "unlock_level": 1,
+        "summary": "Balanced factory configuration.",
+        "modifiers": {}
+      },
+      {
+        "id": "asv_heavy_mine_rack",
+        "name": "Heavy Mine Rack",
+        "unlock_level": 3,
+        "summary": "+50% Landmine Reserve | -10% Top Speed",
+        "modifiers": { "ammo_secondary_mult": 1.50, "speed_mult": 0.90 }
+      },
+      {
+        "id": "asv_reactive_plate",
+        "name": "Reactive Plating",
+        "unlock_level": 7,
+        "summary": "+12% Hull HP | -12% Top Speed",
+        "modifiers": { "hp_max_mult": 1.12, "speed_mult": 0.88 }
+      }
+    ],
+    "helicopter": [
+      {
+        "id": "heli_standard",
+        "name": "Standard Spec",
+        "unlock_level": 1,
+        "summary": "Balanced factory configuration.",
+        "modifiers": {}
+      },
+      {
+        "id": "heli_scout_rotor",
+        "name": "Scout Rotor Blades",
+        "unlock_level": 3,
+        "summary": "+12% Airspeed | -20% Primary Ammo",
+        "modifiers": { "speed_mult": 1.12, "ammo_primary_mult": 0.80 }
+      },
+      {
+        "id": "heli_rocket_pod",
+        "name": "Extended Rocket Pod",
+        "unlock_level": 7,
+        "summary": "+25% Secondary Rockets | -10% Fuel Capacity",
+        "modifiers": { "ammo_secondary_mult": 1.25, "fuel_max_mult": 0.90 }
+      }
+    ]
+  },
+  "radio_flairs": [
+    { "id": "standard_command", "name": "Command Actual", "unlock_rank": 0, "prefix": "[COMMAND]", "signoff": "" },
+    { "id": "viper_actual", "name": "Viper Actual", "unlock_rank": 2, "prefix": "[VIPER-1]", "signoff": " — OVER" },
+    { "id": "iron_valkyrie", "name": "Iron Valkyrie", "unlock_rank": 5, "prefix": "[VALKYRIE]", "signoff": " — STAY FROSTY" },
+    { "id": "overlord_prime", "name": "Overlord Prime", "unlock_rank": 8, "prefix": "[OVERLORD]", "signoff": " — EXECUTE" }
+  ],
+  "skull_emblems": [
+    { "id": "tactical_crimson", "name": "Crimson Reticle", "unlock_rank": 0, "primary": [0.92, 0.94, 0.96], "accent": [0.94, 0.20, 0.20], "style": "reticle" },
+    { "id": "amber_hazard", "name": "Amber Hazard", "unlock_rank": 1, "primary": [0.96, 0.88, 0.68], "accent": [0.96, 0.68, 0.14], "style": "crosshair" },
+    { "id": "ghost_cobalt", "name": "Ghost Cobalt", "unlock_rank": 4, "primary": [0.80, 0.92, 1.0], "accent": [0.24, 0.64, 0.98], "style": "chevron" },
+    { "id": "gold_commander", "name": "Commander Gold", "unlock_rank": 7, "primary": [1.0, 0.96, 0.82], "accent": [0.98, 0.80, 0.22], "style": "crown" }
+  ],
+  "achievements": [
+    { "id": "ach_first_flag", "name": "First Extraction", "description": "Capture and return your first enemy flag." },
+    { "id": "ach_zero_death_win", "name": "Untouchable", "description": "Win a match with zero vehicle losses." },
+    { "id": "ach_radar_master", "name": "Eye in the Sky", "description": "Capture 5 neutral Radar Stations or Firing Towers." },
+    { "id": "ach_destroy_flag_bunker", "name": "Vault Breaker", "description": "Destroy an enemy 1200 HP Flag Building." },
+    { "id": "ach_bridge_breaker", "name": "Combat Engineer", "description": "Destroy 3 enemy structures in a single match." },
+    { "id": "ach_heli_mine_sweeper", "name": "Clear Skies", "description": "Destroy 10 enemy units across your career." },
+    { "id": "ach_commander_general", "name": "Supreme Commander", "description": "Reach the permanent rank of Commander-General." }
+  ]
+}

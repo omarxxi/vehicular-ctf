@@ -6,7 +6,7 @@ extends Node3D
 ## C&C MatchHUD (single shared top bar in 2P), MinimapOverlay, VehicleBayUI,
 ## AnnouncerService, UnitLostOverlay (skull + laugh), dynamic classical music, and BotBrain.
 
-const APP_VERSION_TAG: String = "v0.3.1"
+const APP_VERSION_TAG: String = "v0.4.0"
 const TACTICAL_THEME_PATH: String = "res://src/ui/tactical_theme.tres"
 const DEFAULT_MAP_ID: StringName = &"map_01_coastal_bastion"
 const DEFAULT_SCORE_LIMIT: int = 3
@@ -38,6 +38,12 @@ var _allow_base_annihilation: bool = true
 var _selected_time_of_day: StringName = &""
 var _selected_weather: StringName = &""
 var _selected_mode: StringName = MapSetupMenu.MODE_SKIRMISH
+var _custom_loadouts_enabled: bool = false
+var _active_trial_id: String = ""
+var _trial_forbidden_vehicle: StringName = &""
+var _match_elapsed_sec: float = 0.0
+var _match_stats: Dictionary = {}
+var _p1_vehicles_used: Array[String] = []
 
 var _is_split_screen: bool = false
 var _match_active: bool = false
@@ -67,10 +73,14 @@ var _shared_flag_label: Label = null
 ## Menus & Overlays inside HUDLayer
 var _launch_overlay: Control = null
 var _launch_subtitle_label: Label = null
+var _profile_badge_label: Label = null
 var _map_setup_menu: MapSetupMenu = null
+var _barracks_menu: BarracksMenu = null
 var _settings_menu: SettingsMenu = null
 var _pause_overlay: Control = null
 var _post_match_overlay: Control = null
+var _post_match_ui: PostMatchUI = null
+var _scoreboard_overlay: ScoreboardOverlay = null
 var _post_match_title_label: Label = null
 var _post_match_score_label: Label = null
 var _post_match_reason_label: Label = null
@@ -115,6 +125,11 @@ func _input(event: InputEvent) -> void:
 			if get_viewport() != null:
 				get_viewport().set_input_as_handled()
 			return
+		if _barracks_menu != null and _barracks_menu.visible:
+			_barracks_menu.close_barracks()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
 		if _map_setup_menu != null and _map_setup_menu.visible:
 			_map_setup_menu.close_setup()
 			if get_viewport() != null:
@@ -131,6 +146,21 @@ func _input(event: InputEvent) -> void:
 		return
 	if _settings_menu != null and _settings_menu.visible:
 		return
+	# Hold Tab (or Gamepad Back/View button) for live tactical scoreboard
+	if not _is_paused and _scoreboard_overlay != null and event is InputEventKey:
+		var kt := event as InputEventKey
+		var tkc: int = kt.physical_keycode if kt.physical_keycode != 0 else kt.keycode
+		if tkc == KEY_TAB and not kt.echo:
+			_scoreboard_overlay.set_scoreboard_visible(kt.pressed)
+			if kt.pressed:
+				_scoreboard_overlay.update_stats(
+					str(_selected_map_id),
+					_match_stats.get(DataTypes.TEAM_BLUE, {}),
+					_match_stats.get(DataTypes.TEAM_RED, {})
+				)
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
 	if InputMap.has_action(&"pause") and event.is_action_pressed(&"pause"):
 		set_paused(not _is_paused)
 		if get_viewport() != null:
@@ -176,6 +206,7 @@ func _physics_process(delta: float) -> void:
 	if not _match_active or _is_paused:
 		return
 
+	_match_elapsed_sec += delta
 	if match_controller != null:
 		match_controller.tick(delta)
 
@@ -292,6 +323,10 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 	announcer = AnnouncerService.new()
 	announcer.name = &"AnnouncerService"
 	announcer.set_viewer_team(DataTypes.TEAM_BLUE)
+	var pm_init: Node = get_node_or_null("/root/ProfileManager") if is_inside_tree() else null
+	if pm_init != null and pm_init.has_method("get_equipped_flair_definition"):
+		var fdef: Dictionary = pm_init.call("get_equipped_flair_definition")
+		announcer.set_radio_flair(str(fdef.get("prefix", "[COMMAND]")), str(fdef.get("signoff", "")))
 	hud_layer.add_child(announcer)
 
 	minimap = MinimapOverlay.new()
@@ -327,6 +362,8 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 
 		var lost_overlay := UnitLostOverlay.new()
 		lost_overlay.name = StringName("Player%dUnitLostOverlay" % (p_idx + 1))
+		if p_idx == 0 and pm_init != null and pm_init.has_method("get_equipped_emblem_definition"):
+			lost_overlay.set_emblem_definition(pm_init.call("get_equipped_emblem_definition"))
 		viewport_hud_layer.add_child(lost_overlay)
 		_player_lost_overlays[p_idx] = lost_overlay
 
@@ -334,6 +371,8 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 		bay_ui.name = StringName("Player%dBayUI" % (p_idx + 1))
 		bay_ui.player_id = p_idx
 		bay_ui.team_id = team_id
+		bay_ui.forbidden_vehicle_id = _trial_forbidden_vehicle if p_idx == 0 else &""
+		bay_ui.custom_loadouts_enabled = _custom_loadouts_enabled
 		bay_ui.vehicle_selected.connect(_on_bay_vehicle_selected)
 		if not _is_split_screen:
 			bay_ui.bay_opened.connect(func(_pid: int, _tid: int) -> void: hud.set_hud_visible(false))
@@ -354,6 +393,14 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 	if _is_split_screen:
 		_build_shared_split_screen_header_and_minimap()
 
+	# Reset per-match scoreboard & progression tracking
+	_match_elapsed_sec = 0.0
+	_p1_vehicles_used.clear()
+	_match_stats = {
+		DataTypes.TEAM_BLUE: {"captures": 0, "kills": 0, "structures": 0, "breaches": 0, "holds": 0, "deaths": 0, "score": 0},
+		DataTypes.TEAM_RED: {"captures": 0, "kills": 0, "structures": 0, "breaches": 0, "holds": 0, "deaths": 0, "score": 0},
+	}
+
 	# 7. Spawn default initial vehicles & wire PvCPU BotBrain when 1P
 	_spawn_vehicle_for_team(DataTypes.TEAM_BLUE, 0, &"tank", true)
 	if _is_split_screen:
@@ -365,6 +412,10 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 	_set_overlay_visible(_launch_overlay, false)
 	_set_overlay_visible(_pause_overlay, false)
 	_set_overlay_visible(_post_match_overlay, false)
+	if _post_match_ui != null:
+		_post_match_ui.hide_results()
+	if _barracks_menu != null and _barracks_menu.visible:
+		_barracks_menu.close_barracks()
 	if _map_setup_menu != null and _map_setup_menu.visible:
 		_map_setup_menu.close_setup()
 	if _settings_menu != null and _settings_menu.visible:
@@ -373,6 +424,24 @@ func start_match(is_split_screen: bool = false, map_id: StringName = &"") -> boo
 	announcer.announce_match_start()
 	_play_music_track(&"music_tank_march")
 	return true
+
+
+func start_solo_trial(trial_id: String) -> bool:
+	var pm: Node = get_node_or_null("/root/ProfileManager") if is_inside_tree() else null
+	if pm == null or not pm.has_method("get_trial_definition"):
+		return false
+	var def: Dictionary = pm.call("get_trial_definition", trial_id)
+	if def.is_empty():
+		return false
+	_active_trial_id = trial_id
+	_selected_map_id = StringName(str(def.get("map_id", "map_01_coastal_bastion")))
+	_score_limit = maxi(1, int(def.get("score_limit", 1)))
+	_time_limit_sec = float(def.get("time_limit_sec", 300.0))
+	_selected_time_of_day = StringName(str(def.get("time_of_day", "day")))
+	_selected_weather = StringName(str(def.get("weather", "clear")))
+	_trial_forbidden_vehicle = StringName(str(def.get("forbid_vehicle", "")))
+	_selected_mode = MapSetupMenu.MODE_SKIRMISH
+	return start_match(false, _selected_map_id)
 
 
 func return_to_main_menu() -> void:
@@ -478,6 +547,19 @@ func _spawn_vehicle_for_team(
 		vehicle.set_headlights(true)
 	else:
 		vehicle.set_headlights(false)
+
+	var pm: Node = get_node_or_null("/root/ProfileManager") if is_inside_tree() else null
+	if is_human and player_id == 0:
+		var vid_s: String = String(vehicle_id)
+		if not _p1_vehicles_used.has(vid_s):
+			_p1_vehicles_used.append(vid_s)
+		if pm != null and pm.has_method("get_camo_definition"):
+			var camo_id: String = str(pm.call("get_equipped_camo_id", vid_s))
+			var camo_def: Dictionary = pm.call("get_camo_definition", camo_id)
+			var allow_custom: bool = _custom_loadouts_enabled and (not _is_split_screen or _custom_loadouts_enabled)
+			var mods: Dictionary = pm.call("get_active_sidegrade_modifiers", vid_s, allow_custom)
+			vehicle.apply_progression_loadout(camo_def, mods)
+
 	_active_vehicles[team_id] = vehicle
 
 	if vehicle is ASVController:
@@ -881,11 +963,38 @@ func _connect_global_events() -> void:
 		events.connect(&"unit_destroyed", _on_unit_destroyed)
 	if events.has_signal(&"vehicle_bay_requested") and not events.is_connected(&"vehicle_bay_requested", _on_vehicle_bay_requested):
 		events.connect(&"vehicle_bay_requested", _on_vehicle_bay_requested)
+	if events.has_signal(&"structure_destroyed") and not events.is_connected(&"structure_destroyed", _on_structure_destroyed):
+		events.connect(&"structure_destroyed", _on_structure_destroyed)
+	if events.has_signal(&"capture_node_changed") and not events.is_connected(&"capture_node_changed", _on_capture_node_changed):
+		events.connect(&"capture_node_changed", _on_capture_node_changed)
 
 
 func _on_flag_scored(scoring_team_id: int, _flag_team_id: int) -> void:
+	if _match_stats.has(scoring_team_id):
+		_match_stats[scoring_team_id]["captures"] = int(_match_stats[scoring_team_id]["captures"]) + 1
+		_match_stats[scoring_team_id]["score"] = int(_match_stats[scoring_team_id]["score"]) + 250
 	if match_controller != null:
 		match_controller.record_flag_capture(scoring_team_id)
+
+
+func _on_structure_destroyed(_struct_id: StringName, struct_type: StringName, owner_team_id: int, _world_pos: Vector3) -> void:
+	if not _match_active:
+		return
+	var attacker_team: int = DataTypes.TEAM_BLUE if owner_team_id == DataTypes.TEAM_RED else DataTypes.TEAM_RED
+	if _match_stats.has(attacker_team):
+		_match_stats[attacker_team]["structures"] = int(_match_stats[attacker_team]["structures"]) + 1
+		_match_stats[attacker_team]["score"] = int(_match_stats[attacker_team]["score"]) + 100
+		if struct_type == &"vault_door":
+			_match_stats[attacker_team]["breaches"] = int(_match_stats[attacker_team]["breaches"]) + 1
+			_match_stats[attacker_team]["score"] = int(_match_stats[attacker_team]["score"]) + 50
+
+
+func _on_capture_node_changed(_node_id: StringName, _node_type: StringName, owner_team_id: int, _world_pos: Vector3) -> void:
+	if not _match_active:
+		return
+	if _match_stats.has(owner_team_id):
+		_match_stats[owner_team_id]["holds"] = int(_match_stats[owner_team_id]["holds"]) + 1
+		_match_stats[owner_team_id]["score"] = int(_match_stats[owner_team_id]["score"]) + 100
 
 
 func _on_overtime_started(_limit_sec: float) -> void:
@@ -902,6 +1011,12 @@ func _on_low_fuel_warning(_ratio: float) -> void:
 func _on_unit_destroyed(_unit_id: int, team_id: int, vehicle_type: StringName, _killer_id: int, _world_pos: Vector3) -> void:
 	if not _match_active:
 		return
+	if _match_stats.has(team_id):
+		_match_stats[team_id]["deaths"] = int(_match_stats[team_id]["deaths"]) + 1
+	var killer_team: int = DataTypes.TEAM_BLUE if team_id == DataTypes.TEAM_RED else DataTypes.TEAM_RED
+	if _match_stats.has(killer_team):
+		_match_stats[killer_team]["kills"] = int(_match_stats[killer_team]["kills"]) + 1
+		_match_stats[killer_team]["score"] = int(_match_stats[killer_team]["score"]) + 60
 	_respawn_timers[team_id] = RESPAWN_DELAY_SEC
 	# Trigger scoped skull & laugh overlay on the affected human player's viewport
 	var p_idx: int = 0 if team_id == DataTypes.TEAM_BLUE else (1 if _is_split_screen else -1)
@@ -924,6 +1039,8 @@ func _on_match_ended(winner_team_id: int, reason: StringName) -> void:
 	_match_active = false
 	_is_paused = false
 	_set_tree_paused(false)
+	if _scoreboard_overlay != null:
+		_scoreboard_overlay.set_scoreboard_visible(false)
 
 	var winner_text: String = "DRAW"
 	if winner_team_id == DataTypes.TEAM_BLUE:
@@ -937,16 +1054,45 @@ func _on_match_ended(winner_team_id: int, reason: StringName) -> void:
 
 	var blue_score: int = match_controller.get_score(DataTypes.TEAM_BLUE) if match_controller != null else 0
 	var red_score: int = match_controller.get_score(DataTypes.TEAM_RED) if match_controller != null else 0
+	var score_line: String = "CAPTURES: BLUE %d  -  %d RED" % [blue_score, red_score]
+	var reason_line: String = "VICTORY REASON: %s" % str(reason).replace("_", " ").to_upper()
 
-	if _post_match_title_label != null:
-		_post_match_title_label.text = winner_text
-	if _post_match_score_label != null:
-		_post_match_score_label.text = "CAPTURES: BLUE %d  -  %d RED" % [blue_score, red_score]
-	if _post_match_reason_label != null:
-		_post_match_reason_label.text = "VICTORY REASON: %s" % str(reason).replace("_", " ").to_upper()
+	var prog_report: Dictionary = {}
+	var pm: Node = get_node_or_null("/root/ProfileManager") if is_inside_tree() else null
+	if not _is_split_screen and pm != null and pm.has_method("record_match_result"):
+		var bs: Dictionary = _match_stats.get(DataTypes.TEAM_BLUE, {})
+		var p1_v: VehicleBase = get_active_vehicle(DataTypes.TEAM_BLUE)
+		var primary_vid: String = String(p1_v.vehicle_id) if p1_v != null else "tank"
+		prog_report = pm.call("record_match_result", {
+			"map_id": String(_selected_map_id),
+			"mode": String(_selected_mode),
+			"won": winner_team_id == DataTypes.TEAM_BLUE,
+			"captures": int(bs.get("captures", blue_score)),
+			"flag_building_breaches": int(bs.get("breaches", 0)),
+			"structures_destroyed": int(bs.get("structures", 0)),
+			"objective_holds": int(bs.get("holds", 0)),
+			"vehicles_destroyed": int(bs.get("kills", 0)),
+			"deaths": int(bs.get("deaths", 0)),
+			"score": int(bs.get("score", 0)),
+			"elapsed_sec": _match_elapsed_sec,
+			"primary_vehicle": primary_vid,
+			"vehicles_used": _p1_vehicles_used.duplicate(),
+			"trial_id": _active_trial_id,
+		})
+		_refresh_profile_badge()
 
 	_set_overlay_visible(_pause_overlay, false)
-	_set_overlay_visible(_post_match_overlay, true)
+	_set_overlay_visible(_post_match_overlay, false)
+	if _post_match_ui != null:
+		_post_match_ui.show_results(winner_text, score_line, reason_line, prog_report)
+	else:
+		if _post_match_title_label != null:
+			_post_match_title_label.text = winner_text
+		if _post_match_score_label != null:
+			_post_match_score_label.text = score_line
+		if _post_match_reason_label != null:
+			_post_match_reason_label.text = reason_line
+		_set_overlay_visible(_post_match_overlay, true)
 
 
 # ------------------------------------------------------------------------------
@@ -967,9 +1113,16 @@ func _build_overlays() -> void:
 		_selected_time_of_day = _map_setup_menu.selected_time_of_day
 		_selected_weather = _map_setup_menu.selected_weather
 		_selected_mode = _map_setup_menu.selected_mode
+		_custom_loadouts_enabled = _map_setup_menu.custom_loadouts_enabled
 		_refresh_launch_subtitle()
 	)
 	hud_layer.add_child(_map_setup_menu)
+
+	_barracks_menu = BarracksMenu.new()
+	_barracks_menu.name = &"BarracksMenu"
+	_barracks_menu.trial_launch_requested.connect(start_solo_trial)
+	_barracks_menu.closed.connect(_refresh_profile_badge)
+	hud_layer.add_child(_barracks_menu)
 
 	_pause_overlay = _create_centered_menu(
 		&"PauseOverlay",
@@ -988,6 +1141,21 @@ func _build_overlays() -> void:
 	_build_post_match_overlay()
 	hud_layer.add_child(_post_match_overlay)
 
+	_post_match_ui = PostMatchUI.new()
+	_post_match_ui.name = &"PostMatchUI"
+	_post_match_ui.rematch_requested.connect(func() -> void:
+		if _active_trial_id != "":
+			start_solo_trial(_active_trial_id)
+		else:
+			start_match(_is_split_screen)
+	)
+	_post_match_ui.main_menu_requested.connect(return_to_main_menu)
+	hud_layer.add_child(_post_match_ui)
+
+	_scoreboard_overlay = ScoreboardOverlay.new()
+	_scoreboard_overlay.name = &"ScoreboardOverlay"
+	hud_layer.add_child(_scoreboard_overlay)
+
 	_settings_menu = SettingsMenu.new()
 	_settings_menu.name = &"SettingsMenu"
 	hud_layer.add_child(_settings_menu)
@@ -1001,7 +1169,7 @@ func _build_tactical_main_menu() -> void:
 	if _tactical_theme != null:
 		root.theme = _tactical_theme
 
-	# Top-left utility bar (MAPS / MATCH SETUP, HOW TO PLAY)
+	# Top-left utility bar (MAPS / MATCH SETUP, BARRACKS / TRIALS, HOW TO PLAY)
 	var top_left := HBoxContainer.new()
 	top_left.position = Vector2(24.0, 20.0)
 	top_left.add_theme_constant_override("separation", 10)
@@ -1013,11 +1181,29 @@ func _build_tactical_main_menu() -> void:
 	maps_btn.pressed.connect(func() -> void: _map_setup_menu.open_setup())
 	top_left.add_child(maps_btn)
 
+	var barracks_btn := Button.new()
+	barracks_btn.text = "BARRACKS / TRIALS"
+	barracks_btn.custom_minimum_size = Vector2(180.0, 38.0)
+	barracks_btn.pressed.connect(func() -> void: _barracks_menu.open_barracks(0))
+	top_left.add_child(barracks_btn)
+
 	var how_btn := Button.new()
 	how_btn.text = "HOW TO PLAY"
 	how_btn.custom_minimum_size = Vector2(140.0, 38.0)
 	how_btn.pressed.connect(func() -> void: _settings_menu.open_settings(&"HELP"))
 	top_left.add_child(how_btn)
+
+	# Top-right Profile Rank Badge
+	_profile_badge_label = Label.new()
+	_profile_badge_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_profile_badge_label.offset_left = -360.0
+	_profile_badge_label.offset_top = 24.0
+	_profile_badge_label.offset_right = -24.0
+	_profile_badge_label.offset_bottom = 54.0
+	_profile_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_profile_badge_label.add_theme_font_size_override("font_size", 13)
+	_profile_badge_label.add_theme_color_override("font_color", Color(0.96, 0.78, 0.24, 1.0))
+	root.add_child(_profile_badge_label)
 
 	# Centered title block
 	var center := CenterContainer.new()
@@ -1056,9 +1242,9 @@ func _build_tactical_main_menu() -> void:
 	bottom_center.add_child(bar)
 
 	for spec_v: Variant in [
-		{"label": "1P VS CPU", "disabled": false, "cb": func() -> void: start_match(false)},
-		{"label": "2P SPLIT-SCREEN", "disabled": false, "cb": func() -> void: start_match(true)},
-		{"label": "ONLINE — COMING SOON", "disabled": true, "cb": Callable()},
+		{"label": "1P VS CPU", "disabled": false, "cb": func() -> void: _active_trial_id = ""; _trial_forbidden_vehicle = &""; start_match(false)},
+		{"label": "2P SPLIT-SCREEN", "disabled": false, "cb": func() -> void: _active_trial_id = ""; _trial_forbidden_vehicle = &""; start_match(true)},
+		{"label": "SOLO TRIALS", "disabled": false, "cb": func() -> void: _barracks_menu.open_barracks(2)},
 		{"label": "SETTINGS", "disabled": false, "cb": func() -> void: _settings_menu.open_settings(&"CONTROLS")},
 		{"label": "QUIT", "disabled": false, "cb": func() -> void: get_tree().quit()},
 	]:
@@ -1072,7 +1258,7 @@ func _build_tactical_main_menu() -> void:
 			btn.pressed.connect(cb)
 		bar.add_child(btn)
 
-	# Bottom-right version tag (v0.2.5)
+	# Bottom-right version tag
 	var ver := Label.new()
 	ver.text = APP_VERSION_TAG
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -1087,14 +1273,30 @@ func _build_tactical_main_menu() -> void:
 
 	_launch_overlay = root
 	_refresh_launch_subtitle()
+	_refresh_profile_badge()
+
+
+func _refresh_profile_badge() -> void:
+	if _profile_badge_label == null:
+		return
+	var pm: Node = get_node_or_null("/root/ProfileManager") if is_inside_tree() else null
+	if pm != null and pm.has_method("get_rank_insignia"):
+		_profile_badge_label.text = "%s  %s  |  %d XP" % [
+			str(pm.call("get_rank_insignia")),
+			str(pm.call("get_rank_title")).to_upper(),
+			int(pm.call("get_total_xp")),
+		]
+	else:
+		_profile_badge_label.text = "PVT [^]  PRIVATE  |  0 XP"
 
 
 func _refresh_launch_subtitle() -> void:
 	if _launch_subtitle_label != null:
-		_launch_subtitle_label.text = "THEATER: %s  //  FIRST TO %d  //  %d MIN" % [
+		_launch_subtitle_label.text = "THEATER: %s  //  FIRST TO %d  //  %d MIN  //  LOADOUTS: %s" % [
 			str(_selected_map_id).to_upper(),
 			_score_limit,
 			int(_time_limit_sec / 60.0),
+			"CUSTOM" if _custom_loadouts_enabled else "STANDARD",
 		]
 
 
@@ -1248,10 +1450,17 @@ func _show_launch_menu() -> void:
 	_set_overlay_visible(_launch_overlay, true)
 	_set_overlay_visible(_pause_overlay, false)
 	_set_overlay_visible(_post_match_overlay, false)
+	if _post_match_ui != null:
+		_post_match_ui.hide_results()
+	if _scoreboard_overlay != null:
+		_scoreboard_overlay.set_scoreboard_visible(false)
+	if _barracks_menu != null and _barracks_menu.visible:
+		_barracks_menu.close_barracks()
 	if _map_setup_menu != null and _map_setup_menu.visible:
 		_map_setup_menu.close_setup()
 	if _settings_menu != null and _settings_menu.visible:
 		_settings_menu.close_settings()
+	_refresh_profile_badge()
 	_play_music_track(&"music_menu")
 
 
@@ -1259,6 +1468,10 @@ func _teardown_match() -> void:
 	_match_active = false
 	_is_paused = false
 	_set_tree_paused(false)
+	if _scoreboard_overlay != null:
+		_scoreboard_overlay.set_scoreboard_visible(false)
+	if _post_match_ui != null:
+		_post_match_ui.hide_results()
 
 	_respawn_timers.clear()
 	for p_idx: Variant in _player_huds.keys():

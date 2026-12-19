@@ -373,11 +373,18 @@ func _rebuild_slot_buttons() -> void:
 		_slot_buttons.append(btn)
 
 
+var forbidden_vehicle_id: StringName = &""
+var custom_loadouts_enabled: bool = false
+
+
 func _refresh_selection_visuals() -> void:
 	var selected_id: StringName = get_selected_vehicle_id()
 	for idx: int in range(_slot_buttons.size()):
 		var btn: Button = _slot_buttons[idx]
 		if is_instance_valid(btn):
+			var slot_vid: StringName = _roster_ids[idx] if idx < _roster_ids.size() else &""
+			var is_forbidden: bool = (forbidden_vehicle_id != &"" and slot_vid == forbidden_vehicle_id)
+			btn.disabled = is_forbidden
 			btn.modulate = Color(1.0, 0.85, 0.35, 1.0) if idx == _selected_index else Color(0.72, 0.78, 0.86, 0.92)
 
 	var data: DataTypes.VehicleData = _roster_data.get(selected_id, null)
@@ -395,10 +402,30 @@ func _refresh_selection_visuals() -> void:
 		else:
 			role = "ALL-ROUNDER"
 
+	var mastery_suffix: String = ""
+	var loadout_suffix: String = ""
+	var pm: Node = get_node_or_null("/root/ProfileManager") if is_inside_tree() else null
+	if pm != null and pm.has_method("get_vehicle_level"):
+		var vid_str: String = String(selected_id)
+		var lvl: int = int(pm.call("get_vehicle_level", vid_str))
+		var camo_id: String = str(pm.call("get_equipped_camo_id", vid_str))
+		var camo_def: Dictionary = pm.call("get_camo_definition", camo_id)
+		mastery_suffix = "  |  LV.%d  |  %s" % [lvl, str(camo_def.get("name", "Standard")).to_upper()]
+		if custom_loadouts_enabled:
+			var sg_id: String = str(pm.call("get_equipped_sidegrade_id", vid_str))
+			var sg_def: Dictionary = pm.call("get_sidegrade_definition", vid_str, sg_id)
+			loadout_suffix = "  |  MOD: %s" % str(sg_def.get("name", "Standard")).to_upper()
+		else:
+			loadout_suffix = "  |  LOADOUT: STANDARD"
+
 	if _role_badge_label != null:
-		_role_badge_label.text = "%s  //  [%s]" % [data.display_name.to_upper(), role]
+		_role_badge_label.text = "%s  //  [%s]%s" % [data.display_name.to_upper(), role, mastery_suffix]
 	if _weapon_label != null:
-		_weapon_label.text = data.weapon_summary.to_upper() if data.weapon_summary != "" else "PRIMARY: %d | SEC: %d" % [data.ammo_primary, data.ammo_secondary]
+		var base_w: String = data.weapon_summary.to_upper() if data.weapon_summary != "" else "PRIMARY: %d | SEC: %d" % [data.ammo_primary, data.ammo_secondary]
+		_weapon_label.text = base_w + loadout_suffix
+
+	if _deploy_button != null:
+		_deploy_button.disabled = (forbidden_vehicle_id != &"" and selected_id == forbidden_vehicle_id)
 
 	_set_stat_bar("hp", float(data.hp), "%d HP (%d%% ARMOR)" % [data.hp, int(roundf(data.armor_percent * 100.0))])
 	_set_stat_bar("speed", data.speed, "%.0f M/S" % data.speed)

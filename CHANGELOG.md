@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-19 — Milestone 4: Non-Gacha / Non-FOMO Progression Suite
+
+### Added
+- **Local Profile & Persistence (`src/autoload/profile_manager.gd`, `data/progression.json`):**
+  - Added `ProfileManager` autoload persisting to `user://profile.json` (`schema_version: 1`) with safe migration/fallbacks, tracking account XP, permanent military rank, per-vehicle mastery (Levels 1–10), unlocked camos/flairs/emblems, Solo Trial medals/times, achievements, local map leaderboards, and lifetime career stats.
+  - Enforced strict **zero gacha / zero loot boxes / zero expiring seasons / zero FOMO timers** policy in `data/progression.json`.
+- **Military Rank Ladder & Post-Match XP (`src/ui/post_match_ui.gd`):**
+  - Added transparent post-match XP calculation (Flag Captures, Flag Building Breaches, 15s Objective Holds, Enemy Units Destroyed, Victory Bonus, Solo Trial Bonus) advancing through 10 permanent ranks (`Private` → `Commander-General`) with Main Menu profile rank badge and Post-Match XP/unlocks breakdown.
+- **Vehicle Mastery Camos & Balanced Sidegrades (`src/vehicles/vehicle_base.gd`, `src/ui/vehicle_bay_ui.gd`, `src/ui/map_setup_menu.gd`):**
+  - Added Levels 1–10 per-vehicle mastery unlocking 5 `VisualRoot`-only camos and balanced tactical sidegrades (every buff paired with a trade-off, zero P2W) plus a `LOADOUTS: STANDARD / CUSTOM` Match Setup toggle keeping 2P split-screen symmetric by default.
+- **Radio Flair, Skull Emblems & Platform-Ready Achievements (`src/progression/achievement_service.gd`, `src/audio/announcer_service.gd`, `src/ui/unit_lost_overlay.gd`, `src/ui/barracks_menu.gd`):**
+  - Added unlockable Radio Flair callout prefixes/sign-offs, stylized Skull Emblem palettes/frames, 7 platform-ready achievements (`ach_first_flag` .. `ach_commander_general`) with an optional external adapter hook, and the 5-tab **Barracks / Profile** menu.
+- **Solo Challenge Trials & Live `Tab` Scoreboard (`data/trials.json`, `src/ui/scoreboard_overlay.gd`):**
+  - Added 4 bite-sized Solo Challenge Trials (`Speed Extract`, `Zero Deaths Victory`, `Demolition Run — No ASV`, `Night Recon Raid`) with Bronze/Silver/Gold medals, live in-match **`Tab`** scoreboard, and per-map local leaderboards.
+- **Headless Tests (`tests/integration/test_m4_progression_suite.gd`):**
+  - Verified zero-gacha policy, profile save/reload/migration, rank & mastery promotions, balanced sidegrades vs `STANDARD` mode, and idempotent achievement persistence.
+
 ## [0.3.1] - 2026-12-19 — Capture Pacing (15s), Jeep Shoreline Exit, Night Headlights/FoW, Subtle Weather & F3 Perf HUD
 
 ### Fixed & Improved
